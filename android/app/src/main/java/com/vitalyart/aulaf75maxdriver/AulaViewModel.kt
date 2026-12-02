@@ -43,7 +43,9 @@ data class AulaUiState(
     val lastAppliedLighting: LightingSettings? = null,
     val lightingError: String? = null,
     val selectedImageUri: Uri? = null,
-    val selectedImageName: String? = null
+    val selectedImageName: String? = null,
+    val keymap: Map<KeymapLayer, Map<String, KeymapAction>> = emptyMap(),
+    val keymapResult: Pair<KeymapLayer, Boolean>? = null
 ) {
     val lighting get() = LightingSettings(rgbMode, rgbBrightness, rgbSpeed, rgbDirection, rgbColorful, rgbColor)
     val isReceiverConnected get() = endpoints.any {
@@ -54,12 +56,17 @@ data class AulaUiState(
     }
     val canUploadDisplay get() = !isWorking && isWiredConnected && wiredPermissionGranted && selectedImageUri != null
     val canApplyLighting get() = !isWorking && receiverPermissionGranted && isReceiverConnected
+    val canApplyKeymap get() = !isWorking && wiredPermissionGranted && endpoints.count {
+        it.vendorID == AulaConstants.wiredVendorID && it.productID == AulaConstants.wiredProductID &&
+            it.usagePage == AulaConstants.wiredCommandUsagePage && F75MaxKeymap.matchesProduct(it.product)
+    } == 1
     val hasUnsavedLighting get() = hasUnsavedLighting(lighting, lastAppliedLighting, profiles.find { it.id == selectedProfileId }?.settings)
 }
 
 class AulaViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val profileStore = LightingProfileStore(appContext.getSharedPreferences("lighting", 0))
+    private val keymapStore = KeymapProfileStore(appContext.getSharedPreferences("f75max-keymap", 0))
     private val backend = AndroidAulaBackend(appContext)
     private val permissionController = UsbPermissionController(appContext) {
         refresh()
@@ -68,6 +75,7 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(
         AulaUiState(
             profiles = profileStore.load(),
+            keymap = keymapStore.load(),
             usbPermissionGranted = permissionController.hasPermissionForAnyAulaDevice(),
             receiverPermissionGranted = permissionController.hasReceiverPermission(),
             wiredPermissionGranted = permissionController.hasWiredPermission(),
@@ -124,6 +132,13 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
             log("No Aula USB device found to request permission for.")
         } else {
             log("USB permission requested.")
+        }
+    }
+
+    internal fun requestKeymapPermission() {
+        permissionController.requestPermissionForFirstAulaDevice {
+            it.vendorId == AulaConstants.wiredVendorID && it.productId == AulaConstants.wiredProductID &&
+                F75MaxKeymap.matchesProduct(it.productName)
         }
     }
 
@@ -299,6 +314,27 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(lastAppliedLighting = current.lighting) }
             val colorText = if (current.rgbColorful) "Colorful" else "#%06X".format(current.rgbColor)
             "RGB set: Mode ${current.rgbMode} B${current.rgbBrightness} S${current.rgbSpeed} Direction ${current.rgbDirection} $colorText."
+        }
+    }
+
+    fun setKeymapAction(layer: KeymapLayer, id: String, action: KeymapAction?) {
+        if (state.value.isWorking || F75MaxKeymap.usage(id) == null) return
+        val assignments = state.value.keymap[layer].orEmpty().toMutableMap()
+        if (action == null) assignments.remove(id) else assignments[id] = action
+        keymapStore.save(layer, assignments)
+        _state.update { it.copy(keymap = it.keymap + (layer to assignments)) }
+    }
+
+    fun applyKeymap(layer: KeymapLayer) {
+        val current = state.value
+        if (!current.canApplyKeymap) return
+        _state.update { it.copy(keymapResult = null) }
+        runOperation("Sending keyboard layer…", onFailure = {
+            _state.update { it.copy(keymapResult = layer to false) }
+        }) {
+            backend.applyKeymap(F75MaxKeymap.transaction(layer, current.keymap[layer].orEmpty()))
+            _state.update { it.copy(keymapResult = layer to true) }
+            "Keymap sent. Test the changed keys."
         }
     }
 

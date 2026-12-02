@@ -54,8 +54,10 @@ class UsbPermissionController(
         it.vendorId == AulaConstants.dongleVendorID && it.productId == AulaConstants.dongleProductID && usbManager.hasPermission(it)
     }
 
-    fun requestPermissionForFirstAulaDevice(): Boolean {
-        val device = usbManager.deviceList.values.firstOrNull { isAulaDevice(it) && !usbManager.hasPermission(it) }
+    fun requestPermissionForFirstAulaDevice(match: (UsbDevice) -> Boolean = { true }): Boolean {
+        val device = usbManager.deviceList.values.firstOrNull {
+            isAulaDevice(it) && match(it) && !usbManager.hasPermission(it)
+        }
             ?: return false
         usbManager.requestPermission(device, permissionIntent)
         return true

@@ -28,12 +28,16 @@ class UsbHidSession private constructor(
             productId: Int,
             label: String,
             interfacePredicate: (UsbInterface) -> Boolean = { true },
-            requiredUsagePage: Int? = null
+            requiredUsagePage: Int? = null,
+            requiredFeatureBytes: Int? = null,
+            requireProduct: ((String?) -> Boolean)? = null
         ): UsbHidSession {
             val usbManager = context.getSystemService(UsbManager::class.java)
-            val device = usbManager.deviceList.values.firstOrNull {
-                it.vendorId == vendorId && it.productId == productId
-            } ?: throw AulaError.DeviceNotFound()
+            val candidates = usbManager.deviceList.values.filter {
+                it.vendorId == vendorId && it.productId == productId && (requireProduct?.invoke(it.productName) ?: true)
+            }
+            val device = (if (requireProduct == null) candidates.firstOrNull() else candidates.singleOrNull())
+                ?: throw AulaError.DeviceNotFound()
 
             if (!usbManager.hasPermission(device)) {
                 throw AulaError.OpenFailed("USB permission is missing for $label.")
@@ -55,7 +59,8 @@ class UsbHidSession private constructor(
                         val description = "${candidate.id}:${info.usagePages.map { "0x%04x".format(it) }}"
                         observed.add(description)
                         android.util.Log.d("AulaUSB", "Interface $description input=${info.inputBytes} output=${info.outputBytes} feature=${info.featureBytes}")
-                        if (requiredUsagePage in info.usagePages && interfacePredicate(candidate)) {
+                        if (requiredUsagePage in info.usagePages && interfacePredicate(candidate) &&
+                            (requiredFeatureBytes == null || info.featureBytes == requiredFeatureBytes)) {
                             match = candidate to info
                             break // Do not claim/release another channel which is already in use.
                         }
@@ -175,8 +180,8 @@ class UsbHidSession private constructor(
         return sendReport(HID_REPORT_TYPE_OUTPUT, reportId, report)
     }
 
-    fun sendFeatureReport(report: ByteArray, reportId: Int = 0): Int {
-        return sendReport(HID_REPORT_TYPE_FEATURE, reportId, report)
+    fun sendFeatureReport(report: ByteArray, reportId: Int = 0, allowPrefixFallback: Boolean = true): Int {
+        return sendReport(HID_REPORT_TYPE_FEATURE, reportId, report, allowPrefixFallback)
     }
 
     fun readInputReport(length: Int, timeoutMillis: Int): ByteArray? {
@@ -202,7 +207,7 @@ class UsbHidSession private constructor(
     // Android's USBDEVFS_BULK path also handles interrupt endpoints synchronously.
     // Avoid closing queued UsbRequests on timeout: a later requestWait can reap freed native state.
 
-    private fun sendReport(reportType: Int, reportId: Int, bytes: ByteArray): Int {
+    private fun sendReport(reportType: Int, reportId: Int, bytes: ByteArray, allowPrefixFallback: Boolean = true): Int {
         val result = controlTransfer(
             UsbConstants.USB_DIR_OUT,
             HID_SET_REPORT,
@@ -222,7 +227,7 @@ class UsbHidSession private constructor(
             return result
         }
 
-        if (reportId == 0) {
+        if (reportId == 0 && allowPrefixFallback) {
             val prefixed = ByteArray(bytes.size + 1)
             System.arraycopy(bytes, 0, prefixed, 1, bytes.size)
             val fallback = controlTransfer(

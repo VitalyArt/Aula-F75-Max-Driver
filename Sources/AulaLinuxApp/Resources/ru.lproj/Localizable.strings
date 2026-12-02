@@ -338,3 +338,27 @@
 "guide.reset_note" = "Возвращает настройки клавиатуры к заводским. Пользовательские настройки будут потеряны.";
 "guide.reset" = "Сбросить настройки клавиатуры";
 "guide.manual" = "Открыть руководство F75 Max";
+
+"Key Mapping" = "Переназначение клавиш";
+"Layer" = "Слой";
+"Base" = "Основной";
+"Factory action" = "Заводское действие";
+"Restore Factory Action" = "Вернуть заводское действие";
+"Apply Layer…" = "Применить слой…";
+"Apply Layer" = "Применить слой";
+"The editor shows your local profile. Applying writes the entire selected layer to the keyboard." = "Редактор показывает локальный профиль. При применении весь выбранный слой записывается в клавиатуру.";
+"Connect exactly one AULA F75 Max by USB-C." = "Подключите одну клавиатуру AULA F75 Max по USB-C.";
+"Replace the %@ layer on the keyboard?" = "Заменить слой «%@» на клавиатуре?";
+"Confirm that your keyboard matches the preview. Applying the local profile may overwrite assignments made in other apps." = "Убедитесь, что клавиатура соответствует схеме. Применение локального профиля может перезаписать назначения из других приложений.";
+"%@ keymap sent. Test the changed keys." = "Слой «%@» отправлен. Проверьте изменённые клавиши.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect by USB-C and apply it again." = "Состояние слоя «%@» на клавиатуре неизвестно. Локальный профиль сохранён. Подключите клавиатуру по USB-C и примените профиль ещё раз.";
+"Could not save the local keymap: %@" = "Не удалось сохранить локальную раскладку. %@";
+"Play / Pause" = "Воспроизведение / пауза";
+"Next track" = "Следующий трек";
+"Previous track" = "Предыдущий трек";
+"Mute" = "Выключить звук";
+"Volume up" = "Увеличить громкость";
+"Volume down" = "Уменьшить громкость";
+"USB-C · standard ANSI layout" = "USB-C · стандартная раскладка ANSI";
+"Physical key" = "Клавиша";
+"Assigned action" = "Назначенное действие";

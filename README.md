@@ -13,6 +13,7 @@ Configure your Epomaker x Aula F75 Max keyboard on macOS, Linux, and Android.
 - Customize RGB lighting, preview effects, and save your favorite profiles.
 - Put an image or animated GIF on the keyboard display.
 - Sync the keyboard clock with your device's local time.
+- Remap individual keys in the base and Fn layers of the standard ANSI F75 Max over USB-C.
 - Check battery level and adjust performance, sleep, and Game Mode settings.
 - Get low-battery notifications on macOS and Linux.
 - Open **Keyboard guide** for offline Fn shortcuts, pairing, and Windows/Mac function-key reference.
@@ -60,7 +61,7 @@ Choose the connection for the task you want to perform:
 
 | Connection | Keyboard mode | Available functions |
 | --- | --- | --- |
-| USB data cable | Wired / USB | Upload images and GIFs, sync the clock, factory reset |
+| USB data cable | Wired / USB | Upload images and GIFs, sync the clock, remap keys, factory reset |
 | 2.4G USB receiver | 2.4G wireless | Read battery level, change RGB lighting, performance, sleep, and Game Mode settings |
 
 On Android, connect either accessory through OTG and grant USB access. Open **Home** to check the connection status.
@@ -68,6 +69,7 @@ On Android, connect either accessory through OTG and grant USB access. Open **Ho
 - **Lighting:** choose an effect, adjust it, then click **Apply to Keyboard** on desktop or **Apply** on Android. Save profiles to reuse your settings. Lighting previews and saved profiles also work without a connected receiver.
 - **Screen:** choose an image or GIF, select how it fits the display, and upload it over USB. On desktop you can preview the animation; Android previews the first GIF frame.
 - **Clock:** connect the keyboard by USB and use the clock sync action.
+- **Key Mapping:** open the sidebar on macOS or Linux, or **Device → Key Mapping** on Android. Select a layer and a key, then choose an action. **Apply Layer** writes the whole selected layer from the local profile and may replace assignments made in other apps.
 
 ## Screenshots
 

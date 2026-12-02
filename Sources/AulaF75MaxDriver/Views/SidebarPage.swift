@@ -12,6 +12,7 @@ enum SidebarPage: String, CaseIterable, Identifiable, Hashable {
     case diagnostics
     case activityLog
     case guide
+    case keymap
 
     var id: String { rawValue }
 
@@ -25,6 +26,7 @@ enum SidebarPage: String, CaseIterable, Identifiable, Hashable {
         case .diagnostics: return L10n.text("Diagnostics")
         case .activityLog: return L10n.text("Activity Log")
         case .guide: return L10n.text("guide.title")
+        case .keymap: return L10n.text("Key Mapping")
         }
     }
 
@@ -38,6 +40,7 @@ enum SidebarPage: String, CaseIterable, Identifiable, Hashable {
         case .diagnostics: return "stethoscope"
         case .activityLog: return "list.bullet.rectangle"
         case .guide: return "book.closed"
+        case .keymap: return "keyboard"
         }
     }
 
@@ -48,7 +51,7 @@ enum SidebarPage: String, CaseIterable, Identifiable, Hashable {
     }
 
     static var mainPages: [SidebarPage] {
-        [.home, .lighting, .screen, .performance, .settings, .guide]
+        [.home, .lighting, .screen, .keymap, .performance, .settings, .guide]
     }
 
     static var advancedPages: [SidebarPage] {

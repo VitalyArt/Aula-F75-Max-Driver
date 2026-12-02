@@ -77,11 +77,27 @@ public func aulaLinuxFactoryReset(_ buffer: UnsafeMutablePointer<CChar>?, _ capa
 }
 
 @_cdecl("aula_linux_endpoint_counts")
-public func aulaLinuxEndpointCounts(_ wired: UnsafeMutablePointer<Int32>?, _ dongle: UnsafeMutablePointer<Int32>?) {
+public func aulaLinuxEndpointCounts(
+    _ wired: UnsafeMutablePointer<Int32>?, _ dongle: UnsafeMutablePointer<Int32>?, _ keymap: UnsafeMutablePointer<Int32>?
+) {
     let backend = LinuxHIDBackend()
     let endpoints = backend.scanEndpoints()
     wired?.pointee = Int32(endpoints.filter { $0.vendorID == AulaConstants.wiredVendorID && $0.productID == AulaConstants.wiredProductID }.count)
     dongle?.pointee = Int32(endpoints.filter { $0.vendorID == AulaConstants.dongleVendorID && $0.productID == AulaConstants.dongleProductID }.count)
+    keymap?.pointee = Int32(endpoints.filter(LinuxHIDBackend.isKeymapEndpoint).count)
+}
+
+@_cdecl("aula_linux_apply_keymap")
+public func aulaLinuxApplyKeymap(
+    _ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int32, _ selectedLayer: Int32
+) {
+    writeResult(buffer, capacity) {
+        let layer: KeymapLayer = selectedLayer == 0 ? .base : .fn
+        let profile = try LinuxKeymapProfile.load()
+        let transaction = try F75MaxKeymap.transaction(for: layer, assignments: profile[layer])
+        try LinuxHIDBackend().applyKeymap(transaction)
+        return L10n.format("%@ keymap sent. Test the changed keys.", layer == .base ? L10n.text("Base") : "Fn")
+    }
 }
 
 @_cdecl("aula_linux_apply_rgb")

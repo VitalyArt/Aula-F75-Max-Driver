@@ -249,6 +249,40 @@ class AndroidAulaBackend(private val context: Context) {
         }
     }
 
+    @Synchronized
+    internal fun applyKeymap(transaction: KeymapTransaction) {
+        UsbHidSession.open(
+            context = context,
+            vendorId = AulaConstants.wiredVendorID,
+            productId = AulaConstants.wiredProductID,
+            label = "F75 Max USB keymap command endpoint",
+            requiredUsagePage = AulaConstants.wiredCommandUsagePage,
+            requiredFeatureBytes = AulaConstants.commandLength,
+            requireProduct = F75MaxKeymap::matchesProduct
+        ).use { session ->
+            fun send(packet: ByteArray) {
+                Thread.sleep(35)
+                val written = session.sendFeatureReport(packet, allowPrefixFallback = false)
+                if (written != packet.size) throw AulaError.HidFailed("keymap SET_REPORT", written)
+            }
+
+            fun confirm(packet: ByteArray) {
+                send(packet)
+                repeat(6) {
+                    Thread.sleep(50)
+                    val reply = session.readFeatureReport(AulaConstants.commandLength, 100)
+                        ?: throw AulaError.HidFailed("keymap GET_REPORT", -1)
+                    if (reply.size > 3 && reply[0] == packet[0] && reply[1] == packet[1] && reply[3] == 1.toByte()) {
+                        return
+                    }
+                }
+                throw AulaError.HidFailed("keymap acknowledgement 0x%02x".format(packet[1]), -1)
+            }
+
+            transaction.write(::confirm, ::send)
+        }
+    }
+
     private fun openWiredCommandSession(): UsbHidSession {
         return UsbHidSession.open(
             context = context,

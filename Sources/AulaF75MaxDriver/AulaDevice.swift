@@ -1,3 +1,4 @@
+import AulaCore
 import Foundation
 import IOKit.hid
 
@@ -46,6 +47,44 @@ final class AulaDevice {
             }
 
         return try AulaDevice(commandDevice: command, rawDevice: raw)
+    }
+
+    static func connectForKeymap() throws -> AulaDevice {
+        let commands = matchingHIDDevices().filter { device in
+            usagePage(device) == AulaConstants.wiredCommandUsagePage
+                && usage(device) == 1
+                && (AulaConstants.commandLength...AulaConstants.commandLength + 1).contains(maxFeatureReportSize(device))
+                && stringProperty(device, kIOHIDTransportKey) == "USB"
+                && F75MaxKeymap.matchesProduct(stringProperty(device, kIOHIDProductKey) ?? "")
+        }
+        guard commands.count == 1, let command = commands.first else {
+            throw KeymapTransferError.device
+        }
+        return try AulaDevice(commandDevice: command, rawDevice: nil)
+    }
+
+    func applyKeymap(_ transaction: KeymapTransaction) throws {
+        // AULA HUB sends the final report without a read. The device can
+        // re-enumerate while finalizing and drop its current HID connection.
+        try transaction.write(sendConfirmed: sendKeymapCommand, send: sendKeymapReport)
+    }
+
+    private func sendKeymapCommand(_ packet: [UInt8]) throws {
+        try sendKeymapReport(packet)
+        let reply = try waitForReady(after: packet)
+        guard reply.count > 3,
+              reply[0] == packet[0], reply[1] == packet[1], reply[3] == 1 else {
+            throw KeymapTransferError.acknowledgement(packet[1])
+        }
+    }
+
+    private func sendKeymapReport(_ packet: [UInt8]) throws {
+        // The official driver spaces writes by at least 35 ms.
+        Thread.sleep(forTimeInterval: 0.035)
+        try Self.setReport(
+            device: commandDevice, type: kIOHIDReportTypeFeature, reportID: 0,
+            bytes: packet, operation: "keymap SET_REPORT"
+        )
     }
 
     static func scanEndpoints() -> [HIDEndpointInfo] {
@@ -399,7 +438,7 @@ final class AulaDevice {
     private static func open(_ device: IOHIDDevice, label: String) throws {
         let result = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
         guard result == kIOReturnSuccess else {
-            throw AulaError.openFailed("\(label), IOReturn 0x\(String(UInt32(result), radix: 16))")
+            throw AulaError.openFailed("\(label), IOReturn 0x\(String(UInt32(bitPattern: result), radix: 16))")
         }
     }
 
@@ -481,6 +520,20 @@ final class AulaDevice {
 
     private static func maxFeatureReportSize(_ device: IOHIDDevice) -> Int {
         intProperty(device, kIOHIDMaxFeatureReportSizeKey)
+    }
+}
+
+private enum KeymapTransferError: LocalizedError {
+    case device
+    case acknowledgement(UInt8)
+
+    var errorDescription: String? {
+        switch self {
+        case .device:
+            return L10n.text("Connect exactly one AULA F75 Max by USB-C.")
+        case .acknowledgement(let command):
+            return L10n.format("The keyboard did not acknowledge keymap command 0x%02X.", Int(command))
+        }
     }
 }
 

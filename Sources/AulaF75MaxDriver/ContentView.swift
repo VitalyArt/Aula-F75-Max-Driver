@@ -107,7 +107,7 @@ struct ContentView: View {
         .padding(.vertical, 12)
     }
 
-    /// Invisible buttons that give ⌘1…⌘8 to the sidebar pages in order.
+    /// Invisible buttons that give each page a numbered shortcut.
     private var pageShortcuts: some View {
         ZStack {
             ForEach(Array(SidebarPage.allCases.enumerated()), id: \.element) { index, page in
@@ -163,6 +163,7 @@ struct ContentView: View {
         case .diagnostics: DiagnosticsView()
         case .activityLog: ActivityLogView()
         case .guide: KeyboardGuideView()
+        case .keymap: KeymapView()
         }
     }
 }

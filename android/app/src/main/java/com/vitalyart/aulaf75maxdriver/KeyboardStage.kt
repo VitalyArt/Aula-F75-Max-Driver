@@ -1,5 +1,8 @@
 package com.vitalyart.aulaf75maxdriver
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+
 import android.graphics.Bitmap
 import android.graphics.Canvas as NativeCanvas
 import android.graphics.Paint
@@ -82,7 +85,13 @@ private class KeyboardArtwork(val width: Int, val height: Int) {
 }
 
 @Composable
-fun KeyboardStage(settings: LightingSettings, screen: Bitmap? = null, modifier: Modifier = Modifier) {
+fun KeyboardStage(
+    settings: LightingSettings,
+    screen: Bitmap? = null,
+    modifier: Modifier = Modifier,
+    selectedKeyId: String? = null,
+    onSelectKey: ((KeyboardKey) -> Unit)? = null
+) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val context=LocalContext.current
     val view=LocalView.current
@@ -108,7 +117,17 @@ fun KeyboardStage(settings: LightingSettings, screen: Bitmap? = null, modifier: 
     val artwork=remember(dimensions) { if(dimensions.first>0&&dimensions.second>0) KeyboardArtwork(dimensions.first,dimensions.second) else null }
     DisposableEffect(artwork) {onDispose {artwork?.caps?.recycle();artwork?.glows?.values?.forEach {it.recycle()}}}
     val description=stringResource(R.string.keyboard_preview)
-    Canvas(modifier.fillMaxWidth().aspectRatio(17.1f/7.4f).semantics {contentDescription=description}
+    val selection = if (onSelectKey == null) Modifier else Modifier.pointerInput(onSelectKey) {
+        detectTapGestures { position ->
+            val unit = size.width / 17.1f
+            val x = position.x / unit - 0.55f
+            val y = position.y / unit - 0.5f
+            KeyboardLayout.keys.firstOrNull { key ->
+                x >= key.x && x < key.x + key.width && y >= key.y && y < key.y + 1f
+            }?.let(onSelectKey)
+        }
+    }
+    Canvas(modifier.fillMaxWidth().aspectRatio(17.1f/7.4f).then(selection).semantics {contentDescription=description}
         .onGloballyPositioned { coordinates ->
             dimensions=coordinates.size.width to coordinates.size.height
             visible=coordinates.boundsInWindow().overlaps(Rect(0f,0f,view.width.toFloat(),view.height.toFloat()))
@@ -126,8 +145,11 @@ fun KeyboardStage(settings: LightingSettings, screen: Bitmap? = null, modifier: 
         }
         p.colorFilter=null;c.drawBitmap(a.caps,0f,0f,p)
         KeyboardLayout.keys.forEach {key ->
-            p.color=LightingEffectRenderer.color(settings,(key.x+key.width/2)/16.0,(key.y+0.5)/6.4,time).argb()
-            p.alpha=115;p.style=Paint.Style.STROKE;p.strokeWidth=max(0.5f,u*0.03f)
+            val selected = key.id == selectedKeyId
+            p.color=if (selected) 0xff8ab4ff.toInt() else LightingEffectRenderer.color(settings,(key.x+key.width/2)/16.0,(key.y+0.5)/6.4,time).argb()
+            p.alpha=if (selected) 255 else 115
+            p.style=Paint.Style.STROKE
+            p.strokeWidth=if (selected) max(1.5f,u*0.09f) else max(0.5f,u*0.03f)
             c.drawRoundRect(a.rect(key.x,key.y,key.width,1f).apply {inset(u*0.075f,u*0.075f)},u*0.13f,u*0.13f,p)
             p.style=Paint.Style.FILL;p.alpha=255
             if(key.id=="Space")c.drawRoundRect(a.rect(key.x+key.width/2-0.45f,key.y+0.76f,0.9f,0.05f),u*0.025f,u*0.025f,p)

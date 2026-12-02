@@ -25,6 +25,54 @@ public final class LinuxHIDBackend {
         scan(vendorID: AulaConstants.dongleVendorID, productID: AulaConstants.dongleProductID)
     }
 
+    public static func isKeymapEndpoint(_ endpoint: HIDEndpointInfo) -> Bool {
+        endpoint.vendorID == AulaConstants.wiredVendorID && endpoint.productID == AulaConstants.wiredProductID
+            && endpoint.usagePage == AulaConstants.wiredCommandUsagePage && endpoint.usage == 1
+            && endpoint.transport == "USB" && F75MaxKeymap.matchesProduct(endpoint.product)
+    }
+
+    public func applyKeymap(_ transaction: KeymapTransaction) throws {
+        let endpoints = scanWiredEndpoints().filter(Self.isKeymapEndpoint)
+        guard endpoints.count == 1, let endpoint = endpoints.first else {
+            throw AulaError.endpointNotFound("exactly one AULA F75 Max on USB-C (0xff13)")
+        }
+        let device = try open(path: endpoint.id, label: "wired keymap command")
+        defer { hid_close(device) }
+
+        func send(_ packet: [UInt8]) throws {
+            Thread.sleep(forTimeInterval: 0.035)
+            // hidapi requires a leading zero for an unnumbered feature report.
+            let report = [UInt8(0)] + packet
+            let written = writeFeature(device, report)
+            guard written == Int32(report.count) else {
+                throw AulaError.hidFailed("keymap SET_REPORT (\(written)/\(report.count) bytes)", written)
+            }
+        }
+
+        func confirm(_ packet: [UInt8]) throws {
+            try send(packet)
+            for _ in 0..<6 {
+                Thread.sleep(forTimeInterval: 0.05)
+                var response = [UInt8](repeating: 0, count: AulaConstants.commandLength + 1)
+                let count = response.withUnsafeMutableBufferPointer { buffer in
+                    hid_get_feature_report(device, buffer.baseAddress!, buffer.count)
+                }
+                guard count >= 0 else { throw AulaError.hidFailed("keymap GET_REPORT", count) }
+                if Self.isKeymapAcknowledgement(response.prefix(Int(count)), for: packet) { return }
+            }
+            throw AulaError.hidFailed(String(format: "keymap acknowledgement 0x%02x", Int(packet[1])), -1)
+        }
+
+        try transaction.write(sendConfirmed: confirm, send: send)
+    }
+
+    static func isKeymapAcknowledgement(_ report: ArraySlice<UInt8>, for packet: [UInt8]) -> Bool {
+        let reply = report.first == 0 ? report.dropFirst() : report
+        guard reply.count >= 4 else { return false }
+        let start = reply.startIndex
+        return reply[start] == packet[0] && reply[start + 1] == packet[1] && reply[start + 3] == 1
+    }
+
     public func syncTime(date: Date = Date()) throws {
         let device = try openWiredCommand()
         defer { hid_close(device) }
@@ -238,8 +286,8 @@ public final class LinuxHIDBackend {
                     maxInputReportSize: 512,
                     maxOutputReportSize: 64,
                     maxFeatureReportSize: 64,
-                    product: productName(vendorID: Int(item.vendor_id), productID: Int(item.product_id)),
-                    transport: "hidraw"
+                    product: item.product_string.map(Self.productString) ?? "Unknown device",
+                    transport: item.bus_type == HID_API_BUS_USB ? "USB" : "hidraw"
                 )
             )
             current = item.next
@@ -422,11 +470,14 @@ public final class LinuxHIDBackend {
         return nil
     }
 
-    private func productName(vendorID: Int, productID: Int) -> String {
-        if vendorID == AulaConstants.dongleVendorID && productID == AulaConstants.dongleProductID {
-            return "Aula F75 Max 2.4G"
+    private static func productString(_ pointer: UnsafeMutablePointer<wchar_t>) -> String {
+        var scalars = String.UnicodeScalarView()
+        var cursor = pointer
+        while cursor.pointee != 0 {
+            scalars.append(UnicodeScalar(UInt32(truncatingIfNeeded: cursor.pointee)) ?? "\u{fffd}")
+            cursor = cursor.advanced(by: 1)
         }
-        return "Aula F75 Max"
+        return String(scalars)
     }
 }
 #endif

@@ -83,8 +83,11 @@ private enum class AulaDestination(@StringRes val label: Int, val icon: ImageVec
     LIGHTING(R.string.lighting, Icons.Outlined.Bolt),
     DISPLAY(R.string.tab_display, Icons.Outlined.Image),
     DEVICE(R.string.tab_device, Icons.Outlined.Settings),
-    GUIDE(R.string.guide_title, Icons.Outlined.MenuBook)
+    GUIDE(R.string.guide_title, Icons.Outlined.MenuBook),
+    KEYMAP(R.string.keymap_title, Icons.Outlined.Keyboard)
 }
+
+private val navigationDestinations = AulaDestination.entries.filter { it != AulaDestination.KEYMAP }
 
 @Composable
 fun AulaApp(viewModel: AulaViewModel = viewModel()) {
@@ -97,6 +100,10 @@ fun AulaApp(viewModel: AulaViewModel = viewModel()) {
     }
     val availableLanguages = viewModel.availableLanguages
     var destination by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(AulaDestination.HOME) }
+    val activeTab = if (destination == AulaDestination.KEYMAP) AulaDestination.DEVICE else destination
+    androidx.activity.compose.BackHandler(enabled = destination == AulaDestination.KEYMAP) {
+        destination = AulaDestination.DEVICE
+    }
     var showResetDialog by remember { mutableStateOf(false) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri?.let(viewModel::setSelectedImage)
@@ -131,9 +138,9 @@ fun AulaApp(viewModel: AulaViewModel = viewModel()) {
             },
             bottomBar = {
                 if (!wide) NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)) {
-                    AulaDestination.entries.forEach { item ->
+                    navigationDestinations.forEach { item ->
                         NavigationBarItem(
-                            selected = destination == item,
+                            selected = activeTab == item,
                             onClick = { destination = item },
                             icon = { Icon(item.icon, contentDescription = null) },
                             label = { Text(stringResource(item.label)) }
@@ -144,8 +151,8 @@ fun AulaApp(viewModel: AulaViewModel = viewModel()) {
         ) { padding ->
             Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(padding)) {
                 if (wide) androidx.compose.material3.NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                    AulaDestination.entries.forEach { item ->
-                        androidx.compose.material3.NavigationRailItem(selected = destination == item,
+                    navigationDestinations.forEach { item ->
+                        androidx.compose.material3.NavigationRailItem(selected = activeTab == item,
                             onClick = { destination = item }, icon = { Icon(item.icon, null) },
                             label = { Text(stringResource(item.label)) })
                     }
@@ -158,7 +165,8 @@ fun AulaApp(viewModel: AulaViewModel = viewModel()) {
                         AulaDestination.DISPLAY -> DisplayScreen(state, viewModel::setSlot, viewModel::setFitMode,
                             { filePicker.launch("image/*") }, viewModel::uploadSelectedImage, viewModel::requestUsbPermission)
                         AulaDestination.DEVICE -> DeviceScreen(state, viewModel, updates, viewModel::queryBattery,
-                            viewModel::syncTime, { showResetDialog = true })
+                            viewModel::syncTime, { showResetDialog = true }, { destination = AulaDestination.KEYMAP })
+                        AulaDestination.KEYMAP -> KeymapScreen(state, viewModel) { destination = AulaDestination.DEVICE }
                     }
                 }
             }
@@ -601,9 +609,14 @@ private fun DisplayScreen(state: AulaUiState, onSlotChanged: (Int) -> Unit, onFi
 }
 
 @Composable
-private fun DeviceScreen(state: AulaUiState, viewModel: AulaViewModel, updates: UpdatesViewModel, onQueryBattery: () -> Unit, onSyncTime: () -> Unit, onReset: () -> Unit) {
+private fun DeviceScreen(state: AulaUiState, viewModel: AulaViewModel, updates: UpdatesViewModel, onQueryBattery: () -> Unit, onSyncTime: () -> Unit, onReset: () -> Unit, onKeymap: () -> Unit) {
     ScreenColumn {
         UpdatesCard(updates)
+        OutlinedButton(onClick = onKeymap, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Outlined.Keyboard, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.keymap_title))
+        }
         PerformanceCard(state, viewModel)
         PremiumCard {
             CardTitle(R.string.device_diagnostics, R.string.endpoint_description, Icons.Outlined.Usb)

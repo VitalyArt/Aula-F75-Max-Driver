@@ -10,7 +10,7 @@ static int preview_key_count;
 
 typedef struct {
     AulaLinuxUI *ui;
-    int kind; /* 0 home, 1 editing, 2 screen */
+    int kind; /* 0 home, 1 editing, 2 screen, 3 keymap */
     cairo_surface_t *caps, *base;
     cairo_surface_t *halos[16];
     double halo_widths[16];
@@ -33,6 +33,7 @@ static gboolean lighting_equal(LightingState a, LightingState b) {
 }
 
 static LightingState stage_lighting(KeyboardStage *stage) {
+    if (stage->kind == 3) return (LightingState){1, 2, 2, 0, 0, 0xffffff};
     if (stage->kind == 1) return current_lighting(stage->ui);
     if (stage->ui->has_applied) return stage->ui->applied;
     return (LightingState){7, 2, 2, 0, 0, 0xffffff};
@@ -178,11 +179,16 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
     cairo_restore(cr);
     cairo_set_source_surface(cr,stage->caps,0,0); cairo_paint(cr);
     cairo_save(cr); stage_transform(cr,width,height);
+    const char *key_id = stage->kind == 3
+        ? gtk_combo_box_get_active_id(GTK_COMBO_BOX(stage->ui->keymap_key)) : NULL;
+    int selected_key = key_id ? atoi(key_id) : -1;
     for(int i=0;i<preview_key_count;i++) {
         PreviewKey k=preview_keys[i];
         rounded(cr,k.x+.625,k.y+.575,k.w-.15,k.h-.15,.13);
-        cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.45);
-        cairo_set_line_width(cr,.03); cairo_stroke(cr);
+        gboolean selected = selected_key == i;
+        if (selected) cairo_set_source_rgb(cr,.54,.71,1);
+        else cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.45);
+        cairo_set_line_width(cr,selected ? .09 : .03); cairo_stroke(cr);
         cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.95);
         if(k.w==6.25) {
             rounded(cr,k.x+.55+k.w/2-.45,k.y+.5+k.h-.24,.9,.05,.025); cairo_fill(cr);
@@ -576,7 +582,7 @@ void aula_linux_report_upload_progress(void *context, int sent, int total) {
 }
 
 typedef struct {
-    int kind, level, sleep, slot; gboolean game_enabled;
+    int kind, level, sleep, slot, keymap_layer; gboolean game_enabled;
     LightingState lighting; GBytes *bytes; char result[8192];
     GtkWindow *window;
 } CommandJob;
@@ -596,6 +602,7 @@ static void command_worker(GTask *task, gpointer source, gpointer data, GCancell
         case 6: aula_linux_restore_command(out,size,job->level,job->sleep); break;
         case 7: aula_linux_set_game_mode(out,size,job->game_enabled,job->level,job->sleep); break;
         case 8: aula_linux_query_battery(out,size); break;
+        case 9: aula_linux_apply_keymap(out,size,job->keymap_layer); break;
     }
     g_task_return_boolean(task,!g_str_has_prefix(out,"Error:"));
 }
@@ -622,6 +629,14 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
         }
         ui->last_battery_query_usec=g_get_monotonic_time();
     }
+    if(job->kind==9) {
+        char status[512];
+        if (success) g_strlcpy(status, job->result, sizeof(status));
+        else format_localized(status, sizeof(status),
+            "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect by USB-C and apply it again.",
+            job->keymap_layer == 0 ? L("Base") : "Fn");
+        gtk_label_set_text(GTK_LABEL(ui->keymap_status), status);
+    }
     append_log(ui,job->result[0] ? job->result : L("No output."));
     for(int i=0;i<7;i++) if(ui->controls[i]) gtk_widget_set_sensitive(ui->controls[i],TRUE);
     gtk_widget_set_sensitive(ui->language_combo,TRUE);
@@ -631,11 +646,13 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
 }
 static void start_command(AulaLinuxUI *ui, int kind) {
     if(ui->busy || ui->closed) return;
-    if((kind<=3 && ui->wired_count<=0) || (kind>=4 && ui->dongle_count<=0)) return;
+    if((kind<=3 && ui->wired_count<=0) || (kind>=4 && kind<=8 && ui->dongle_count<=0)
+        || (kind==9 && ui->keymap_device_count!=1)) return;
     if(kind==1 && !ui->display_bytes) return;
     CommandJob *job=g_new0(CommandJob,1); job->kind=kind; job->window=ui->window;
     job->lighting=current_lighting(ui); job->level=current_response_level(ui); job->sleep=current_sleep_time(ui);
     job->game_enabled=!ui->game_mode_enabled;
+    if(kind==9) job->keymap_layer=selected_index(ui->keymap_layer,0);
     if(kind==1) { job->bytes=g_bytes_ref(ui->display_bytes); job->slot=gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(ui->display_slot)); }
     ui->busy=TRUE; update_status_widgets(ui);
     gtk_label_set_text(GTK_LABEL(ui->status_message),L("Working…"));
@@ -717,8 +734,8 @@ static gboolean page_shortcuts(GtkEventControllerKey *controller, guint key, gui
     (void)controller; (void)code;
     if(!(modifiers&GDK_CONTROL_MASK)) return FALSE;
     GtkListBox *navigation=data;
-    if(key>=GDK_KEY_1 && key<=GDK_KEY_8) {
-        const char *names[] = {"home", "lighting", "screen", "performance", "settings", "diagnostics", "log", "guide"};
+    if(key>=GDK_KEY_1 && key<=GDK_KEY_9) {
+        const char *names[] = {"home", "lighting", "screen", "performance", "settings", "diagnostics", "log", "guide", "keymap"};
         const char *target = names[key-GDK_KEY_1];
         for (int i=0;;i++) {
             GtkListBoxRow *row = gtk_list_box_get_row_at_index(navigation,i);

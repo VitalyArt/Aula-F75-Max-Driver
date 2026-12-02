@@ -1,4 +1,5 @@
 import AppKit
+import AulaCore
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -64,7 +65,10 @@ final class AppViewModel: ObservableObject {
     @Published var keymapTestByteOffset = 0
     @Published var keymapTestLength = 32
     @Published var keymapTestValue = 0xcd
+    @Published private(set) var keymapProfile: KeymapProfile
+    @Published private(set) var keymapStatus: String?
 
+    private static let keymapProfileKey = "keymap.f75max.localProfile"
     private let batteryRefreshIntervalNanoseconds: UInt64 = 300_000_000_000
     private let batteryNotificationService = BatteryNotificationService.shared
     private var deviceMonitor: HIDDeviceMonitor?
@@ -92,6 +96,8 @@ final class AppViewModel: ObservableObject {
     }
 
     init() {
+        keymapProfile = UserDefaults.standard.data(forKey: Self.keymapProfileKey)
+            .flatMap { try? JSONDecoder().decode(KeymapProfile.self, from: $0) } ?? KeymapProfile()
         let storedCode = UserDefaults.standard.string(forKey: "app.language.code") ?? "system"
         selectedLanguageCode = L10n.configure(languageCode: storedCode)
         launchLighting = lightingSettings
@@ -131,6 +137,13 @@ final class AppViewModel: ObservableObject {
 
     var isWiredControlPresent: Bool {
         endpoints.contains { $0.usagePage == AulaConstants.wiredCommandUsagePage }
+    }
+
+    var isKeymapDevicePresent: Bool {
+        endpoints.filter {
+            $0.usagePage == AulaConstants.wiredCommandUsagePage && $0.usage == 1
+                && $0.transport == "USB" && F75MaxKeymap.matchesProduct($0.product)
+        }.count == 1
     }
 
     var selectedFileName: String {
@@ -274,6 +287,41 @@ final class AppViewModel: ObservableObject {
                 "  page \(index): \(page.map { String(format: "%02x", $0) }.joined(separator: " "))"
             }
             return L10n.format("Keymap dump (%d pages):\n%@", pages.count, lines.joined(separator: "\n"))
+        }
+    }
+
+    func setKeymapAction(_ action: KeymapAction?, for keyID: String, in layer: KeymapLayer) {
+        var profile = keymapProfile
+        profile[layer][keyID] = action
+        do {
+            let data = try JSONEncoder().encode(profile)
+            UserDefaults.standard.set(data, forKey: Self.keymapProfileKey)
+            keymapProfile = profile
+        } catch {
+            keymapStatus = L10n.format("Could not save the local keymap: %@", error.localizedDescription)
+        }
+    }
+
+    func applyKeymap(layer: KeymapLayer) {
+        guard !isWorking else { return }
+        let transaction: KeymapTransaction
+        do {
+            transaction = try F75MaxKeymap.transaction(for: layer, assignments: keymapProfile[layer])
+        } catch {
+            keymapStatus = L10n.format("Could not prepare the keymap: %@", error.localizedDescription)
+            return
+        }
+
+        keymapStatus = nil
+        let layerName = layer.displayName
+        runTask(startMessage: L10n.format("Sending %@ keymap…", layerName), onCompletion: { success in
+            self.keymapStatus = success
+                ? L10n.format("%@ keymap sent. Test the changed keys.", layerName)
+                : L10n.format("The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect by USB-C and apply it again.", layerName)
+        }) {
+            let device = try AulaDevice.connectForKeymap()
+            try device.applyKeymap(transaction)
+            return L10n.format("%@ keymap sent. Test the changed keys.", layerName)
         }
     }
 
@@ -467,7 +515,11 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    private func runTask(startMessage: String, operation: @escaping @Sendable () async throws -> String) {
+    private func runTask(
+        startMessage: String,
+        onCompletion: (@MainActor @Sendable (Bool) -> Void)? = nil,
+        operation: @escaping @Sendable () async throws -> String
+    ) {
         guard !isWorking else {
             appendLog(L10n.text("Another operation is already running."))
             return
@@ -481,12 +533,14 @@ final class AppViewModel: ObservableObject {
                 let message = try await operation()
                 await MainActor.run {
                     self.appendLog(message)
+                    onCompletion?(true)
                     self.isWorking = false
                     self.refreshDeviceState(reason: .operationFinished)
                 }
             } catch {
                 await MainActor.run {
                     self.appendLog(L10n.format("Error: %@.", error.localizedDescription))
+                    onCompletion?(false)
                     self.isWorking = false
                     self.refreshDeviceState(reason: .operationFinished)
                 }

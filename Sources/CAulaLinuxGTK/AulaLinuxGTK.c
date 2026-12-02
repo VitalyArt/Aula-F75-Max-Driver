@@ -20,7 +20,8 @@ extern void aula_linux_query_battery(char *buffer, int capacity);
 extern void aula_linux_sync_time(char *buffer, int capacity);
 extern void aula_linux_factory_reset(char *buffer, int capacity);
 extern void aula_linux_upload_display(char *buffer, int capacity, const unsigned char *bytes, int length, int slot, void *context);
-extern void aula_linux_endpoint_counts(int *wired, int *dongle);
+extern void aula_linux_endpoint_counts(int *wired, int *dongle, int *keymap);
+extern void aula_linux_apply_keymap(char *buffer, int capacity, int layer);
 extern void aula_linux_apply_rgb(char *buffer, int capacity, int mode, int brightness, int speed, int direction, int colorful, int color);
 extern void aula_linux_apply_performance(char *buffer, int capacity, int level, int sleep_time);
 extern void aula_linux_restore_command(char *buffer, int capacity, int level, int sleep_time);
@@ -184,6 +185,9 @@ typedef struct {
     GtkWidget *apply_performance_button;
     GtkWidget *restore_command_button;
     GtkWidget *game_mode_button;
+    GtkWidget *keymap_stage, *keymap_layer, *keymap_key, *keymap_action;
+    GtkWidget *keymap_apply, *keymap_restore, *keymap_status, *keymap_note;
+    gboolean loading_keymap;
 
     GtkWidget *rgb_mode;
     GtkWidget *rgb_brightness;
@@ -201,6 +205,7 @@ typedef struct {
     gboolean has_counts;
     int wired_count;
     int dongle_count;
+    int keymap_device_count;
     int battery_percent;
     gint64 last_battery_query_usec;
     guint refresh_timer_id;
@@ -444,6 +449,7 @@ static LightingState current_lighting(AulaLinuxUI *ui);
 static void update_lighting_preview(AulaLinuxUI *ui);
 static void prepare_screen(AulaLinuxUI *ui);
 static void start_command(AulaLinuxUI *ui, int kind);
+static void update_keymap_controls(AulaLinuxUI *ui);
 static void confirm_reset(GtkButton *button, gpointer data);
 
 static void append_log(AulaLinuxUI *ui, const char *message) {
@@ -509,6 +515,7 @@ static void update_status_widgets(AulaLinuxUI *ui) {
     if (receiver_note) gtk_widget_set_visible(receiver_note, ui->dongle_count == 0);
     if (performance_note) gtk_widget_set_visible(performance_note, ui->dongle_count == 0);
     if (clock) gtk_widget_set_sensitive(clock, ui->wired_count > 0 && !ui->busy);
+    update_keymap_controls(ui);
 }
 
 static gboolean refresh_status(AulaLinuxUI *ui) {
@@ -517,7 +524,7 @@ static gboolean refresh_status(AulaLinuxUI *ui) {
     int previous_dongle = ui->dongle_count;
     int wired = 0;
     int dongle = 0;
-    aula_linux_endpoint_counts(&wired, &dongle);
+    aula_linux_endpoint_counts(&wired, &dongle, &ui->keymap_device_count);
 
     gboolean changed = !ui->has_counts || wired != previous_wired || dongle != previous_dongle;
     ui->has_counts = TRUE;
@@ -934,11 +941,12 @@ static void open_shortcut(GtkButton *button, gpointer data) {
 }
 
 static void open_activity_log(GtkListBox *navigation) {
-    gtk_list_box_select_row(navigation, gtk_list_box_get_row_at_index(navigation, 8));
+    gtk_list_box_select_row(navigation, gtk_list_box_get_row_at_index(navigation, 9));
 }
 
 #include "LinuxPresentation.inc"
 #include "KeyboardGuide.inc"
+#include "LinuxKeymap.inc"
 
 static GtkWidget *wrapping_flow(int max, int spacing) {
     GtkWidget *flow=gtk_flow_box_new();
@@ -992,15 +1000,15 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_stack_set_transition_duration(ui->stack,150);
     gtk_stack_set_hhomogeneous(ui->stack,FALSE); gtk_stack_set_vhomogeneous(ui->stack,FALSE);
     gtk_widget_set_vexpand(GTK_WIDGET(ui->stack),TRUE); gtk_box_append(GTK_BOX(detail),GTK_WIDGET(ui->stack));
-    const char *names[]={"home","lighting","screen","performance","settings","guide","diagnostics","log"};
-    const char *titles[]={"Home","Lighting","Screen","Performance","Settings","guide.title","Diagnostics","Activity Log"};
-    const char *icons[]={"go-home-symbolic","weather-clear-symbolic","video-display-symbolic","preferences-system-symbolic","emblem-system-symbolic","help-browser-symbolic","network-transmit-receive-symbolic","view-list-symbolic"};
-    GtkWidget *pages[8]; GtkWidget *navigation=gtk_list_box_new();
+    const char *names[]={"home","lighting","screen","performance","settings","guide","keymap","diagnostics","log"};
+    const char *titles[]={"Home","Lighting","Screen","Performance","Settings","guide.title","Key Mapping","Diagnostics","Activity Log"};
+    const char *icons[]={"go-home-symbolic","weather-clear-symbolic","video-display-symbolic","preferences-system-symbolic","emblem-system-symbolic","help-browser-symbolic","input-keyboard-symbolic","network-transmit-receive-symbolic","view-list-symbolic"};
+    GtkWidget *pages[G_N_ELEMENTS(names)]; GtkWidget *navigation=gtk_list_box_new();
     ui->navigation=GTK_LIST_BOX(navigation);
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(navigation),GTK_SELECTION_SINGLE);
     gtk_box_append(GTK_BOX(sidebar),navigation);
-    for(int i=0;i<8;i++) {
-        if(i==6) {
+    for(size_t i=0;i<G_N_ELEMENTS(names);i++) {
+        if(i==7) {
             GtkWidget *section=gtk_list_box_row_new();
             gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(section),FALSE);
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(section),FALSE);
@@ -1032,6 +1040,7 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_box_append(GTK_BOX(detail),status_button);
 
     create_keyboard_guide(pages[5]);
+    create_keymap(pages[6], ui);
 
     // Home: one stage with the connection summary underneath.
     GtkWidget *summary=vbox_new(16); add_class(summary,"stage-backdrop");
@@ -1211,15 +1220,15 @@ static void activate(GtkApplication *app, gpointer user_data) {
     GtkWidget *endpoint_view=gtk_text_view_new(); gtk_text_view_set_editable(GTK_TEXT_VIEW(endpoint_view),FALSE); gtk_text_view_set_monospace(GTK_TEXT_VIEW(endpoint_view),TRUE);
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(endpoint_view),GTK_WRAP_WORD_CHAR); ui->endpoint_buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(endpoint_view));
     GtkWidget *endpoint_scroll=gtk_scrolled_window_new(); gtk_widget_set_size_request(endpoint_scroll,-1,260);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(endpoint_scroll),endpoint_view); gtk_box_append(GTK_BOX(endpoints),endpoint_scroll); gtk_box_append(GTK_BOX(pages[6]),endpoint_panel);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(endpoint_scroll),endpoint_view); gtk_box_append(GTK_BOX(endpoints),endpoint_scroll); gtk_box_append(GTK_BOX(pages[7]),endpoint_panel);
 
     GtkWidget *log_header=hbox_new(12); ui->log_count=label_new("0 entries","muted"); gtk_box_append(GTK_BOX(log_header),ui->log_count);
     GtkWidget *copy=make_button("Copy Log","edit-copy-symbolic"); g_signal_connect(copy,"clicked",G_CALLBACK(copy_log),ui); gtk_box_append(GTK_BOX(log_header),copy);
-    gtk_box_append(GTK_BOX(pages[7]),log_header);
+    gtk_box_append(GTK_BOX(pages[8]),log_header);
     GtkWidget *log_scroll=gtk_scrolled_window_new(); gtk_widget_set_vexpand(log_scroll,TRUE); gtk_widget_set_size_request(log_scroll,-1,320);
     ui->log_view=GTK_TEXT_VIEW(gtk_text_view_new()); gtk_text_view_set_editable(ui->log_view,FALSE); gtk_text_view_set_monospace(ui->log_view,TRUE);
     gtk_text_view_set_wrap_mode(ui->log_view,GTK_WRAP_WORD_CHAR); ui->log_buffer=gtk_text_view_get_buffer(ui->log_view);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(log_scroll),GTK_WIDGET(ui->log_view)); gtk_box_append(GTK_BOX(pages[7]),log_scroll);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(log_scroll),GTK_WIDGET(ui->log_view)); gtk_box_append(GTK_BOX(pages[8]),log_scroll);
     g_object_set_data(G_OBJECT(ui->wired_detail),"requirement-note",usb_note);
     g_object_set_data(G_OBJECT(ui->dongle_detail),"requirement-note",receiver_note);
     g_object_set_data(G_OBJECT(ui->dongle_detail),"performance-note",performance_note);
