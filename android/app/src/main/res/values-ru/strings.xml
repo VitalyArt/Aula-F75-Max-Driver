@@ -57,4 +57,15 @@
     <string name="keymap_mute">Выключить звук</string>
     <string name="keymap_volume_up">Увеличить громкость</string>
     <string name="keymap_volume_down">Уменьшить громкость</string>
+    <string name="tab_keys">Клавиши</string>
+    <string name="app_menu">Другие действия</string>
+    <string name="app_language">Язык</string>
+    <string name="navigation_back">Назад</string>
+    <string name="lighting_effect">Эффект</string>
+    <string name="tab_performance">Отклик</string>
+    <string name="tab_diagnostics">Диагностика</string>
+    <string name="connection_status">Подключение</string>
+    <string name="display_preview">Предпросмотр экрана клавиатуры</string>
+    <string name="refresh_battery">Обновить уровень заряда</string>
+    <string name="sync_clock">Сверить часы</string>
 </resources>

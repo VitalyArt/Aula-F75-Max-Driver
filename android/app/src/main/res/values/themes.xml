@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.AulaF75MaxDriver" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:statusBarColor" tools:targetApi="l">#0D1117</item>
-        <item name="android:navigationBarColor" tools:targetApi="l">#0D1117</item>
+    <style name="Theme.AulaF75MaxDriver" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:statusBarColor" tools:targetApi="l">#303030</item>
+        <item name="android:navigationBarColor" tools:targetApi="l">#252525</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#303030</item>
     </style>
 </resources>

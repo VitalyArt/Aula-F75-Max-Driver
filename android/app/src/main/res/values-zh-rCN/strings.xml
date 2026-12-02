@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_keys">按键</string>
+    <string name="app_menu">更多选项</string>
+    <string name="app_language">语言</string>
+    <string name="navigation_back">返回</string>
+    <string name="lighting_effect">灯效</string>
+    <string name="tab_performance">响应</string>
+    <string name="tab_diagnostics">诊断</string>
+    <string name="connection_status">连接</string>
+    <string name="display_preview">键盘屏幕预览</string>
+    <string name="refresh_battery">刷新电量</string>
+    <string name="sync_clock">同步时钟</string>
+</resources>

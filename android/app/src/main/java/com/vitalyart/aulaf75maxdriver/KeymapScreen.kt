@@ -2,15 +2,21 @@ package com.vitalyart.aulaf75maxdriver
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,14 +25,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 private val sourceKeys = KeyboardLayout.keys.filter { F75MaxKeymap.usage(it.id) != null }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun KeymapScreen(state: AulaUiState, model: AulaViewModel, onBack: () -> Unit) {
+internal fun KeymapScreen(state: AulaUiState, model: AulaViewModel) {
     var layer by rememberSaveable { mutableStateOf(KeymapLayer.BASE) }
     var keyId by rememberSaveable { mutableStateOf("Q") }
     var confirm by remember { mutableStateOf(false) }
@@ -45,49 +53,88 @@ internal fun KeymapScreen(state: AulaUiState, model: AulaViewModel, onBack: () -
             KeymapAction.Media(0xea) to stringResource(R.string.keymap_volume_down)
         )
 
-    ScreenColumn {
-        TextButton(onClick = onBack) { Text(stringResource(R.string.keymap_back)) }
-        Text(stringResource(R.string.keymap_title), style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(R.string.keymap_usb_ansi), style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeymapLayer.entries.forEach { choice ->
-                FilterChip(
-                    selected = layer == choice, enabled = !state.isWorking,
-                    onClick = { layer = choice }, label = { Text(layerName(choice)) }
-                )
-            }
-        }
-        KeyboardStage(
-            settings = state.lighting.copy(mode = 1),
-            selectedKeyId = keyId,
-            onSelectKey = if (state.isWorking) null else { key ->
-                if (F75MaxKeymap.usage(key.id) != null) keyId = key.id
-            }
-        )
-        Text(stringResource(R.string.keymap_source_key))
-        KeymapMenu(keyId, keys, !state.isWorking) { keyId = it }
-        Text(stringResource(R.string.keymap_assigned_action))
-        KeymapMenu(selected, actions, !state.isWorking) { model.setKeymapAction(layer, keyId, it) }
-        OutlinedButton(
-            onClick = { model.setKeymapAction(layer, keyId, null) },
-            enabled = !state.isWorking && selected != null
-        ) { Text(stringResource(R.string.keymap_restore_action)) }
-        Text(stringResource(R.string.keymap_local_profile), style = MaterialTheme.typography.bodySmall)
-        if (state.isWiredConnected && !state.wiredPermissionGranted) {
-            OutlinedButton(onClick = model::requestKeymapPermission, enabled = !state.isWorking) {
-                Text(stringResource(R.string.keymap_usb_permission))
-            }
-        } else if (!state.canApplyKeymap && !state.isWorking) {
-            Text(stringResource(R.string.keymap_connect))
-        }
-        Button(onClick = { confirm = true }, enabled = state.canApplyKeymap, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.keymap_apply))
-        }
-        state.keymapResult?.let { (writtenLayer, success) ->
-            Text(
-                stringResource(if (success) R.string.keymap_sent else R.string.keymap_unknown, layerName(writtenLayer)),
-                color = if (success) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+    Column(Modifier.fillMaxSize()) {
+        ScreenColumn(Modifier.weight(1f)) {
+            WorkspaceColumns(
+                preview = {
+                    StagePanel {
+                        KeyboardStage(
+                            settings = LightingSettings(mode = 0),
+                            selectedKeyId = keyId,
+                            onSelectKey = if (state.isWorking) null else { key ->
+                                if (F75MaxKeymap.usage(key.id) != null) keyId = key.id
+                            }
+                        )
+                    }
+                },
+                controls = {
+                    SectionCard(spacing = AulaSpacing.control) {
+                        AulaChoices(
+                            options = KeymapLayer.entries,
+                            selected = layer,
+                            onSelect = { layer = it },
+                            label = { layerName(it) },
+                            enabled = !state.isWorking
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.control)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact)) {
+                                Text(stringResource(R.string.keymap_source_key), style = MaterialTheme.typography.titleMedium)
+                                KeymapMenu(keyId, keys, !state.isWorking) { keyId = it }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact)) {
+                                Text(stringResource(R.string.keymap_assigned_action), style = MaterialTheme.typography.titleMedium)
+                                KeymapMenu(selected, actions, !state.isWorking) { model.setKeymapAction(layer, keyId, it) }
+                            }
+                            if (selected != null) {
+                                AulaButton(
+                                    label = stringResource(R.string.keymap_restore_action),
+                                    onClick = { model.setKeymapAction(layer, keyId, null) },
+                                    enabled = !state.isWorking
+                                )
+                            }
+                            Text(
+                                stringResource(R.string.keymap_local_profile),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            state.keymapResult?.let { (writtenLayer, success) ->
+                                Text(
+                                    stringResource(if (success) R.string.keymap_sent else R.string.keymap_unknown, layerName(writtenLayer)),
+                                    color = if (success) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
             )
+        }
+        HorizontalDivider()
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.widthIn(max = AulaSpacing.pageWidth).fillMaxWidth()
+                        .padding(horizontal = AulaSpacing.pageInset, vertical = AulaSpacing.inline),
+                    verticalArrangement = Arrangement.spacedBy(AulaSpacing.inline)
+                ) {
+                    val needsPermission = !state.isWorking && state.isWiredConnected && !state.wiredPermissionGranted
+                    if (!state.canApplyKeymap && !state.isWorking && !needsPermission) {
+                        Text(
+                            stringResource(R.string.keymap_connect),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    AulaButton(
+                        label = stringResource(if (needsPermission) R.string.keymap_usb_permission else R.string.keymap_apply),
+                        onClick = {
+                            if (needsPermission) model.requestKeymapPermission() else confirm = true
+                        },
+                        enabled = state.canApplyKeymap || needsPermission,
+                        modifier = Modifier.fillMaxWidth(),
+                        action = AulaAction.PRIMARY
+                    )
+                }
+            }
         }
     }
 
@@ -112,10 +159,13 @@ internal fun KeymapScreen(state: AulaUiState, model: AulaViewModel, onBack: () -
 private fun <T> KeymapMenu(value: T, choices: List<Pair<T, String>>, enabled: Boolean, onSelect: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-            Text(choices.firstOrNull { it.first == value }?.second ?: stringResource(R.string.keymap_custom_action))
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        AulaSelector(
+            label = choices.firstOrNull { it.first == value }?.second ?: stringResource(R.string.keymap_custom_action),
+            icon = Icons.Outlined.ExpandMore,
+            onClick = { expanded = true },
+            enabled = enabled
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 380.dp)) {
             choices.forEach { (option, name) ->
                 DropdownMenuItem(text = { Text(name) }, enabled = enabled, onClick = {
                     expanded = false

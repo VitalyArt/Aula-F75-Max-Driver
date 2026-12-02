@@ -114,4 +114,15 @@
     <string name="keymap_mute">Mute</string>
     <string name="keymap_volume_up">Volume up</string>
     <string name="keymap_volume_down">Volume down</string>
+    <string name="tab_keys">Keys</string>
+    <string name="app_menu">More options</string>
+    <string name="app_language">Language</string>
+    <string name="navigation_back">Back</string>
+    <string name="lighting_effect">Effect</string>
+    <string name="tab_performance">Response</string>
+    <string name="tab_diagnostics">Diagnostics</string>
+    <string name="connection_status">Connection</string>
+    <string name="display_preview">Keyboard display preview</string>
+    <string name="refresh_battery">Refresh battery</string>
+    <string name="sync_clock">Sync clock</string>
 </resources>
