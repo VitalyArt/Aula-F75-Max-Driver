@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Aula F75 Max Driver</title>
+    <item>
+      <title>1.9.0</title>
+      <link>https://github.com/VitalyArt/Aula-F75-Max-Driver/releases/tag/v1.9.0</link>
+      <pubDate>Wed, 02 Dec 2026 18:00:04 +0000</pubDate>
+      <sparkle:version>172</sparkle:version>
+      <sparkle:shortVersionString>1.9.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/VitalyArt/Aula-F75-Max-Driver/releases/download/v1.9.0/AulaF75MaxDriver-v1.9.0.dmg" sparkle:edSignature="XAbz54sbKt6w2hxZ2PtMWjkwvYxHKfzRfV6TQpjllOZbVzSEEnMksHYFbwUVa0JFRchlbaPVzlahqMBx3pZKBg==" length="5894908" type="application/octet-stream"></enclosure>
+    </item>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: wlZSlhp3ISh7spigcIGP2q9hVV//ukrljPDYB7qzyKPVPONd/5/F4ghuzHy0R1IR6gssDSr+Aiv3EnzeN3IvBg==
+length: 1203
+-->
