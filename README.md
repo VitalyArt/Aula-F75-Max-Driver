@@ -69,7 +69,7 @@ On Android, connect either accessory through OTG and grant USB access. Open **Ho
 - **Lighting:** choose an effect, adjust it, then click **Apply to Keyboard** on desktop or **Apply** on Android. Save profiles to reuse your settings. Lighting previews and saved profiles also work without a connected receiver.
 - **Screen:** choose an image or GIF, select how it fits the display, and upload it over USB. On desktop you can preview the animation; Android previews the first GIF frame.
 - **Clock:** connect the keyboard by USB and use the clock sync action.
-- **Key Mapping:** open the sidebar on macOS or Linux, or **Device → Key Mapping** on Android. Select a layer and a key, then choose an action. **Apply Layer** writes the whole selected layer from the local profile and may replace assignments made in other apps.
+- **Key Mapping:** open the sidebar on macOS or Linux, or the **Keys** tab in the redesigned Android app. This is a preview of the next stable release. Select a layer and a key, then choose an action. **Apply Layer** writes the whole selected layer from the local profile and may replace assignments made in other apps.
 
 ## Screenshots
 
@@ -83,7 +83,7 @@ On Android, connect either accessory through OTG and grant USB access. Open **Ho
 
 ### Android
 
-<img src="site/screenshots/android-home.png" width="320" alt="Android home and keyboard status">
+<img src="site/screenshots/android-preview-home.png" width="320" alt="Home in the redesigned Android app">
 
 ## If something is not working
 

@@ -4,7 +4,7 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="description" content="Download, install and connect Aula F75 Max Driver on macOS, Linux or Android.">
-        <meta name="theme-color" content="#101722">
+        <meta name="theme-color" content="#171a18">
         <meta property="og:title" content="Aula F75 Max Driver">
         <meta property="og:description" content="Download, install and connect Aula F75 Max Driver on macOS, Linux or Android.">
         <meta property="og:type" content="website">
@@ -12,10 +12,9 @@
         <title>Aula F75 Max Driver</title>
         <link rel="icon" href="assets/app-icon.png">
         <link rel="stylesheet" href="styles.css">
-        <script src="translations.js" defer>
-        </script>
-        <script src="site.js" defer>
-        </script>
+        <script src="translations.js" defer></script>
+        <script src="site.js" defer></script>
+        <script src="keyboard.js" defer></script>
     </head>
     <body>
         <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
@@ -23,10 +22,10 @@
             <a class="brand" href="index.html">
                 <img src="assets/app-icon.png" width="36" height="36" alt=""> <span>Aula F75 Max Driver</span>
             </a>
-            <nav aria-label="Platforms" data-i18n-aria="platforms">
-                <a href="macos.html">macOS</a>
-                <a href="linux.html">Linux</a>
-                <a href="android.html">Android</a>
+            <nav aria-label="On this page" data-i18n-aria="contents">
+                <a href="#downloads" data-i18n="downloads">Downloads</a>
+                <a href="#features" data-i18n="features">Features</a>
+                <a href="#gallery" data-i18n="preview">Inside the app</a>
             </nav>
             <label class="language">
                 <span data-i18n="language">Language</span>
@@ -42,64 +41,227 @@
             </label>
         </header>
         <main id="main" class="home">
-            <div class="home-intro">
-                <p data-i18n="guide" class="eyebrow">User guide</p>
-                <h1 data-i18n="homeTitle">Your keyboard. Ready to use.</h1>
-                <p data-i18n="intro" class="lead">Adjust your Aula F75 Max lighting and keyboard display. Download the app for your device and follow the setup guide.</p>
-            </div>
-            <div class="platform-grid">
-                <article class="platform-card">
-                    <div>
-                        <span class="platform-format">DMG</span>
-                        <h2>macOS</h2>
-                        <p data-i18n="macReq" class="requirements">macOS 14+ · Apple Silicon</p>
-                    </div>
-                    <div class="download" data-platform="macos">
-                        <p class="release-info" hidden></p>
-                    <div class="download-options">
-                            <a class="button" href="https://github.com/VitalyArt/Aula-F75-Max-Driver/releases/latest" data-i18n="downloadPage">Open download page</a>
+            <section class="hero" aria-labelledby="hero-title">
+                <div class="hero-copy">
+                    <h1 id="hero-title">Aula <span class="hero-model">F75 Max</span> <span class="hero-name">Driver</span></h1>
+                    <p data-i18n="intro" class="lead">Make the lighting and display your own. Open-source software for macOS, Linux and Android.</p>
+                    <a class="button hero-download" href="#downloads" data-i18n="downloads">Downloads</a>
+                </div>
+                <figure class="keyboard-demo" data-effect="steady">
+                    <figcaption data-i18n="demoNote">Lighting demo in your browser. No keyboard connection is needed.</figcaption>
+                    <fieldset class="demo-modes" hidden>
+                        <legend data-i18n="lighting">Lighting</legend>
+                        <label><input name="lighting-effect" type="radio" value="steady" checked><span data-i18n="steady">Solid</span></label>
+                        <label><input name="lighting-effect" type="radio" value="wave"><span data-i18n="wave">Wave</span></label>
+                        <label><input name="lighting-effect" type="radio" value="reactive"><span data-i18n="reactive">Reactive</span></label>
+                    </fieldset>
+                    <p id="reactive-hint" class="demo-hint" data-i18n="reactiveHint" hidden>Press a key on the diagram or use the arrow keys and Enter.</p>
+                    <div class="keyboard-board" role="img" aria-label="Aula F75 Max lighting preview" data-i18n-aria="demoBoard">
+                        <div class="keyboard-deck">
+                            <div class="keyboard-screen" aria-hidden="true"><span>F75</span>MAX</div>
+                            <div class="keyboard-knob" aria-hidden="true"></div>
+                            <!-- Keyboard rows follow AulaCore’s KeyboardLayout.f75Max. -->
+                            <div class="key-row">
+                                <button type="button" style="--key-x:0" disabled>Esc</button>
+                                <button type="button" style="--key-x:1.25;--gap:0.25" disabled>F1</button>
+                                <button type="button" style="--key-x:2.25" disabled>F2</button>
+                                <button type="button" style="--key-x:3.25" disabled>F3</button>
+                                <button type="button" style="--key-x:4.25" disabled>F4</button>
+                                <button type="button" style="--key-x:5.5;--gap:0.25" disabled>F5</button>
+                                <button type="button" style="--key-x:6.5" disabled>F6</button>
+                                <button type="button" style="--key-x:7.5" disabled>F7</button>
+                                <button type="button" style="--key-x:8.5" disabled>F8</button>
+                                <button type="button" style="--key-x:9.75;--gap:0.25" disabled>F9</button>
+                                <button type="button" style="--key-x:10.75" disabled>F10</button>
+                                <button type="button" style="--key-x:11.75" disabled>F11</button>
+                                <button type="button" style="--key-x:12.75" disabled>F12</button>
+                            </div>
+                            <div class="key-row">
+                                <button type="button" style="--key-x:0" disabled>`</button>
+                                <button type="button" style="--key-x:1" disabled>1</button>
+                                <button type="button" style="--key-x:2" disabled>2</button>
+                                <button type="button" style="--key-x:3" disabled>3</button>
+                                <button type="button" style="--key-x:4" disabled>4</button>
+                                <button type="button" style="--key-x:5" disabled>5</button>
+                                <button type="button" style="--key-x:6" disabled>6</button>
+                                <button type="button" style="--key-x:7" disabled>7</button>
+                                <button type="button" style="--key-x:8" disabled>8</button>
+                                <button type="button" style="--key-x:9" disabled>9</button>
+                                <button type="button" style="--key-x:10" disabled>0</button>
+                                <button type="button" style="--key-x:11" disabled>-</button>
+                                <button type="button" style="--key-x:12" disabled>=</button>
+                                <button type="button" style="--key-x:13;--units:2" disabled>Backspace</button>
+                                <button type="button" style="--key-x:15" disabled>Del</button>
+                            </div>
+                            <div class="key-row">
+                                <button type="button" style="--key-x:0;--units:1.5" disabled>Tab</button>
+                                <button type="button" style="--key-x:1.5" disabled>Q</button>
+                                <button type="button" style="--key-x:2.5" disabled>W</button>
+                                <button type="button" style="--key-x:3.5" disabled>E</button>
+                                <button type="button" style="--key-x:4.5" disabled>R</button>
+                                <button type="button" style="--key-x:5.5" disabled>T</button>
+                                <button type="button" style="--key-x:6.5" disabled>Y</button>
+                                <button type="button" style="--key-x:7.5" disabled>U</button>
+                                <button type="button" style="--key-x:8.5" disabled>I</button>
+                                <button type="button" style="--key-x:9.5" disabled>O</button>
+                                <button type="button" style="--key-x:10.5" disabled>P</button>
+                                <button type="button" style="--key-x:11.5" disabled>[</button>
+                                <button type="button" style="--key-x:12.5" disabled>]</button>
+                                <button type="button" style="--key-x:13.5;--units:1.5" disabled>\</button>
+                                <button type="button" style="--key-x:15" disabled>PgUp</button>
+                            </div>
+                            <div class="key-row">
+                                <button type="button" style="--key-x:0;--units:1.75" disabled>Caps</button>
+                                <button type="button" style="--key-x:1.75" disabled>A</button>
+                                <button type="button" style="--key-x:2.75" disabled>S</button>
+                                <button type="button" style="--key-x:3.75" disabled>D</button>
+                                <button type="button" style="--key-x:4.75" disabled>F</button>
+                                <button type="button" style="--key-x:5.75" disabled>G</button>
+                                <button type="button" style="--key-x:6.75" disabled>H</button>
+                                <button type="button" style="--key-x:7.75" disabled>J</button>
+                                <button type="button" style="--key-x:8.75" disabled>K</button>
+                                <button type="button" style="--key-x:9.75" disabled>L</button>
+                                <button type="button" style="--key-x:10.75" disabled>;</button>
+                                <button type="button" style="--key-x:11.75" disabled>&#x27;</button>
+                                <button type="button" style="--key-x:12.75;--units:2.25" disabled>Enter</button>
+                                <button type="button" style="--key-x:15" disabled>PgDn</button>
+                            </div>
+                            <div class="key-row">
+                                <button type="button" style="--key-x:0;--units:2.25" disabled>Shift</button>
+                                <button type="button" style="--key-x:2.25" disabled>Z</button>
+                                <button type="button" style="--key-x:3.25" disabled>X</button>
+                                <button type="button" style="--key-x:4.25" disabled>C</button>
+                                <button type="button" style="--key-x:5.25" disabled>V</button>
+                                <button type="button" style="--key-x:6.25" disabled>B</button>
+                                <button type="button" style="--key-x:7.25" disabled>N</button>
+                                <button type="button" style="--key-x:8.25" disabled>M</button>
+                                <button type="button" style="--key-x:9.25" disabled>,</button>
+                                <button type="button" style="--key-x:10.25" disabled>.</button>
+                                <button type="button" style="--key-x:11.25" disabled>/</button>
+                                <button type="button" style="--key-x:12.25;--units:1.75" disabled>Shift</button>
+                                <button type="button" style="--key-x:14" aria-label="Up" data-i18n-aria="upKey" disabled>↑</button>
+                                <button type="button" style="--key-x:15" disabled>End</button>
+                            </div>
+                            <div class="key-row">
+                                <button type="button" style="--key-x:0;--units:1.25" disabled>Ctrl</button>
+                                <button type="button" style="--key-x:1.25;--units:1.25" disabled>Win</button>
+                                <button type="button" style="--key-x:2.5;--units:1.25" disabled>Alt</button>
+                                <button type="button" style="--key-x:3.75;--units:6.25" disabled>Space</button>
+                                <button type="button" style="--key-x:10" disabled>Alt</button>
+                                <button type="button" style="--key-x:11" disabled>Fn</button>
+                                <button type="button" style="--key-x:13;--gap:1" aria-label="Left" data-i18n-aria="leftKey" disabled>←</button>
+                                <button type="button" style="--key-x:14" aria-label="Down" data-i18n-aria="downKey" disabled>↓</button>
+                                <button type="button" style="--key-x:15" aria-label="Right" data-i18n-aria="rightKey" disabled>→</button>
+                            </div>
                         </div>
-                        <p class="download-hint">
-                            <span data-i18n="chooseFile">Choose the file ending in</span> <strong>.dmg</strong>
-                        </p>
                     </div>
-                    <a class="guide-link" href="macos.html" data-i18n="instructions">Installation guide</a>
-                </article>
-                <article class="platform-card">
-                    <div>
-                        <span class="platform-format">DEB</span>
-                        <h2>Linux</h2>
-                        <p data-i18n="linuxReq" class="requirements">Debian / Ubuntu · DEB package · amd64 / arm64</p>
-                    </div>
-                    <div class="download" data-platform="linux">
-                        <p class="release-info" hidden></p>
-                    <div class="download-options">
-                            <a class="button" href="https://github.com/VitalyArt/Aula-F75-Max-Driver/releases/latest" data-i18n="downloadPage">Open download page</a>
+                </figure>
+            </section>
+            <section id="downloads" class="home-section" aria-labelledby="downloads-title">
+                <h2 id="downloads-title" data-i18n="downloads">Downloads</h2>
+                <p class="section-intro" data-i18n="stableDownloads">Choose your platform to download the latest stable release.</p>
+                <div class="platform-grid">
+                    <article class="platform-card">
+                        <div>
+                            <span class="platform-format">DMG</span>
+                            <h3>macOS</h3>
+                            <p data-i18n="macReq" class="requirements">macOS 14+ · Apple Silicon</p>
                         </div>
-                        <p class="download-hint">
-                            <span data-i18n="chooseFile">Choose the file ending in</span> <strong>.deb</strong>
-                        </p>
-                    </div>
-                    <a class="guide-link" href="linux.html" data-i18n="instructions">Installation guide</a>
-                </article>
-                <article class="platform-card">
-                    <div>
-                        <span class="platform-format">APK</span>
-                        <h2>Android</h2>
-                        <p data-i18n="androidReq" class="requirements">Android 9+ · USB OTG</p>
-                    </div>
-                    <div class="download" data-platform="android">
-                        <p class="release-info" hidden></p>
-                    <div class="download-options">
-                            <a class="button" href="https://github.com/VitalyArt/Aula-F75-Max-Driver/releases/latest" data-i18n="downloadPage">Open download page</a>
+                        <div class="download" data-platform="macos">
+                            <p class="release-info" hidden></p>
+                            <div class="download-options">
+                                <a class="button" href="https://github.com/VitalyArt/Aula-F75-Max-Driver/releases/latest" data-i18n="downloadPage">Open download page</a>
+                            </div>
+                            <p class="download-hint">
+                                <span data-i18n="chooseFile">Choose the file ending in</span> <strong>.dmg</strong>
+                            </p>
                         </div>
-                        <p class="download-hint">
-                            <span data-i18n="chooseFile">Choose the file ending in</span> <strong>.apk</strong>
-                        </p>
-                    </div>
-                    <a class="guide-link" href="android.html" data-i18n="instructions">Installation guide</a>
-                </article>
-            </div>
+                        <a class="guide-link" href="macos.html" data-i18n="instructions">Installation guide</a>
+                    </article>
+                    <article class="platform-card">
+                        <div>
+                            <span class="platform-format">DEB</span>
+                            <h3>Linux</h3>
+                            <p data-i18n="linuxReq" class="requirements">Debian / Ubuntu · DEB package · amd64 / arm64</p>
+                        </div>
+                        <div class="download" data-platform="linux">
+                            <p class="release-info" hidden></p>
+                            <div class="download-options">
+                                <a class="button" href="https://github.com/VitalyArt/Aula-F75-Max-Driver/releases/latest" data-i18n="downloadPage">Open download page</a>
+                            </div>
+                            <p class="download-hint">
+                                <span data-i18n="chooseFile">Choose the file ending in</span> <strong>.deb</strong>
+                            </p>
+                        </div>
+                        <a class="guide-link" href="linux.html" data-i18n="instructions">Installation guide</a>
+                    </article>
+                    <article class="platform-card">
+                        <div>
+                            <span class="platform-format">APK</span>
+                            <h3>Android</h3>
+                            <p data-i18n="androidReq" class="requirements">Android 9+ · USB OTG</p>
+                        </div>
+                        <div class="download" data-platform="android">
+                            <p class="release-info" hidden></p>
+                            <div class="download-options">
+                                <a class="button" href="https://github.com/VitalyArt/Aula-F75-Max-Driver/releases/latest" data-i18n="downloadPage">Open download page</a>
+                            </div>
+                            <p class="download-hint">
+                                <span data-i18n="chooseFile">Choose the file ending in</span> <strong>.apk</strong>
+                            </p>
+                        </div>
+                        <a class="guide-link" href="android.html" data-i18n="instructions">Installation guide</a>
+                    </article>
+                </div>
+            </section>
+            <section id="features" class="home-section" aria-labelledby="features-title">
+                <h2 id="features-title" data-i18n="features">Features</h2>
+                <div class="feature-grid">
+                    <article>
+                        <h3 data-i18n="lighting">Lighting</h3>
+                        <p data-i18n="lightingFeature">Preview RGB effects, tune brightness and speed, and save your own profiles.</p>
+                    </article>
+                    <article>
+                        <h3 data-i18n="displayFeatureTitle">Keyboard display</h3>
+                        <p data-i18n="displayFeature">Upload images or GIFs and sync the clock with a USB cable.</p>
+                    </article>
+                    <article class="keymap-feature">
+                        <p class="release-label" data-i18n="nextPreview">Next-release preview</p>
+                        <h3 data-i18n="keymapTitle">Key Mapping</h3>
+                        <p data-i18n="keymapFeature">Assign keys and media actions on the Base and Fn layers of the standard ANSI F75 Max over USB-C.</p>
+                        <ul class="inline-links">
+                            <li><a href="macos.html#key-mapping">macOS</a></li>
+                            <li><a href="linux.html#key-mapping">Linux</a></li>
+                            <li><a href="android.html#key-mapping">Android</a></li>
+                        </ul>
+                        <a class="change-link" href="https://github.com/VitalyArt/Aula-F75-Max-Driver/pull/31" data-i18n="keymapChanges">See the Key Mapping changes</a>
+                    </article>
+                </div>
+            </section>
+            <section id="gallery" class="home-section" aria-labelledby="gallery-title">
+                <h2 id="gallery-title" data-i18n="preview">Inside the app</h2>
+                <p class="section-intro" data-i18n="galleryPreview">Screenshots from development builds. Key Mapping and the Android redesign are previews of the next release.</p>
+                <div class="gallery">
+                    <figure>
+                        <a href="screenshots/redesign-lighting.png" aria-label="Open full screenshot" data-i18n-aria="fullImage">
+                            <img src="screenshots/redesign-lighting.png" width="1216" height="760" alt="Lighting lets you choose an effect and adjust it before applying." data-i18n-alt="lightingCaption" loading="lazy" decoding="async">
+                        </a>
+                        <figcaption><strong>macOS</strong><span data-i18n="lightingCaption">Lighting lets you choose an effect and adjust it before applying.</span></figcaption>
+                    </figure>
+                    <figure>
+                        <a href="screenshots/linux-keymap.png" aria-label="Open full screenshot" data-i18n-aria="fullImage">
+                            <img src="screenshots/linux-keymap.png" width="1100" height="840" alt="In Key Mapping, choose a layer, a key and an action." data-i18n-alt="keymapCaption" loading="lazy" decoding="async">
+                        </a>
+                        <figcaption><strong>Linux</strong><span data-i18n="keymapCaption">In Key Mapping, choose a layer, a key and an action.</span></figcaption>
+                    </figure>
+                    <figure class="gallery-phone">
+                        <a href="screenshots/android-preview-home.png" aria-label="Open full screenshot" data-i18n-aria="fullImage">
+                            <img src="screenshots/android-preview-home.png" width="1080" height="2340" alt="Home in the redesigned Android app." data-i18n-alt="androidPreviewCaption" loading="lazy" decoding="async">
+                        </a>
+                        <figcaption><strong>Android</strong><span data-i18n="androidPreviewCaption">Home in the redesigned Android app.</span></figcaption>
+                    </figure>
+                </div>
+            </section>
         </main>
         <footer>
             <span>Aula F75 Max Driver</span>
