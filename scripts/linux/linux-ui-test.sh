@@ -14,7 +14,7 @@ swiftc -emit-library -emit-module -module-name AulaCore Sources/AulaCore/*.swift
 read -r -a gtk_cflags <<< "$(pkg-config --cflags gtk4)"
 read -r -a gtk_libs <<< "$(pkg-config --libs gtk4)"
 cc -c -Wno-deprecated-declarations -I Sources/CAulaLinuxGTK/include "${gtk_cflags[@]}" Tests/LinuxPresentation/PresentationTests.c -o "$test_dir/ui.o"
-swiftc -parse-as-library -I "$test_dir" -L "$test_dir" -lAulaCore -Xlinker -rpath -Xlinker "$test_dir" Tests/LinuxPresentation/Support.swift Sources/AulaLinuxApp/PreviewBridge.swift "$test_dir/ui.o" "${gtk_libs[@]}" -o "$test_dir/ui-test"
+swiftc -parse-as-library -I "$test_dir" -L "$test_dir" -lAulaCore -Xlinker -rpath -Xlinker "$test_dir" Tests/LinuxPresentation/Support.swift Sources/AulaLinuxApp/PreviewBridge.swift Sources/AulaLinuxApp/KeymapBridge.swift "$test_dir/ui.o" "${gtk_libs[@]}" -o "$test_dir/ui-test"
 # Generate small deterministic fixtures without requiring Pillow.
 ffmpeg -loglevel error -f lavfi -i 'testsrc=size=256x128:rate=1' -frames:v 1 "$test_dir/still.bmp"
 python3 - "$test_dir/animated.gif" <<'PY'

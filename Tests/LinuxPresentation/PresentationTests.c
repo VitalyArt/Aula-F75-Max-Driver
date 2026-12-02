@@ -27,6 +27,8 @@ void aula_updates_read(int field,char *b,int n) {
 }
 
 static int mock_wired, mock_dongle, sent_rgb;
+static int mock_keymap, written_keymap_layer = -1;
+static gboolean fail_keymap;
 static gboolean fail_rgb;
 static const unsigned char *expected_upload;
 static int expected_length;
@@ -39,7 +41,11 @@ void aula_linux_upload_display(char *b,int n,const unsigned char *bytes,int leng
     aula_linux_report_upload_progress(context,1,2); g_usleep(20000); aula_linux_report_upload_progress(context,2,2);
     g_strlcpy(b,"Uploaded",n);
 }
-void aula_linux_endpoint_counts(int *w,int *d) { *w=mock_wired; *d=mock_dongle; }
+void aula_linux_endpoint_counts(int *w,int *d,int *k) { *w=mock_wired; *d=mock_dongle; *k=mock_keymap; }
+void aula_linux_apply_keymap(char *b,int n,int layer) {
+    written_keymap_layer = layer;
+    g_strlcpy(b, fail_keymap ? "Error: simulated disconnect" : "Keymap sent", n);
+}
 void aula_linux_apply_rgb(char *b,int n,int m,int br,int s,int d,int c,int color) {
     (void)m;(void)br;(void)s;(void)d;(void)c;(void)color; sent_rgb++;
     g_strlcpy(b,fail_rgb ? "Error: simulated disconnect" : "Applied",n);
@@ -114,6 +120,26 @@ int main(int argc,char **argv) {
     activate(app,NULL); GtkWindow *window=gtk_application_get_active_window(app); assert(window);
     AulaLinuxUI *ui=g_object_get_data(G_OBJECT(window),"aula-ui");
     pump(150); assert(preview_key_count==80); assert(ui->profile_count==3);
+    assert(!gtk_widget_get_sensitive(ui->keymap_apply));
+    page_shortcuts(NULL,GDK_KEY_9,0,GDK_CONTROL_MASK,ui->navigation);
+    assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack),"keymap"));
+    int key_index = keymap_choice(ui->keymap_key, -1);
+    assert(gtk_combo_box_set_active_id(GTK_COMBO_BOX(ui->keymap_action),"104"));
+    assert(aula_keymap_current(0,key_index)==104);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(ui->keymap_layer),1);
+    assert(keymap_choice(ui->keymap_action,-1)==0);
+    assert(gtk_combo_box_set_active_id(GTK_COMBO_BOX(ui->keymap_action),"-205"));
+    assert(aula_keymap_current(1,key_index)==-205);
+    mock_keymap=2; refresh_status(ui); assert(!gtk_widget_get_sensitive(ui->keymap_apply));
+    mock_keymap=1; refresh_status(ui); assert(gtk_widget_get_sensitive(ui->keymap_apply));
+    fail_keymap=TRUE; start_command(ui,9); wait_command(ui);
+    assert(written_keymap_layer==1 && aula_keymap_current(1,key_index)==-205);
+    assert(strstr(gtk_label_get_text(GTK_LABEL(ui->keymap_status)),"unverified"));
+    fail_keymap=FALSE; start_command(ui,9); wait_command(ui);
+    assert(!strcmp(gtk_label_get_text(GTK_LABEL(ui->keymap_status)),"Keymap sent"));
+    screenshot(ui,"keymap.png");
+    on_keymap_restore(NULL,ui);
+    assert(aula_keymap_current(1,key_index)==0 && aula_keymap_current(0,key_index)==104);
     assert(!gtk_widget_get_sensitive(ui->apply_rgb_button));
     GtkFlowBoxChild *tile=gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(ui->effect_flow),19);
     g_signal_emit_by_name(gtk_flow_box_child_get_child(GTK_FLOW_BOX_CHILD(tile)),"clicked");
@@ -164,8 +190,10 @@ int main(int argc,char **argv) {
     page_shortcuts(NULL,GDK_KEY_8,0,GDK_CONTROL_MASK,ui->navigation);
     assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack),"guide"));
     GtkWidget *guide_page=gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(gtk_stack_get_visible_child(ui->stack)));
+    if (GTK_IS_VIEWPORT(guide_page)) guide_page=gtk_viewport_get_child(GTK_VIEWPORT(guide_page));
     GtkWidget *mode_panel=gtk_widget_get_next_sibling(gtk_widget_get_first_child(guide_page));
     GtkDropDown *guide_mode=GTK_DROP_DOWN(gtk_widget_get_first_child(gtk_widget_get_last_child(mode_panel)));
+    assert(GTK_IS_DROP_DOWN(guide_mode));
     gtk_drop_down_set_selected(guide_mode,1);
     screenshot(ui,"guide-mac.png");
     gtk_window_set_default_size(window,820,560);

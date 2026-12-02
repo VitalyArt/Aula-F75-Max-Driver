@@ -1,3 +1,4 @@
+import AulaCore
 import SwiftUI
 
 /// The Aula F75 Max drawn in code, with its RGB under-glow animated live.
@@ -13,6 +14,9 @@ struct KeyboardStageView: View {
     let settings: LightingSettings
     var screenImage: CGImage? = nil
     var isAnimating: Bool = true
+    var selectedKeyID: String? = nil
+    var canSelectKey: (KeyboardKey) -> Bool = { _ in true }
+    var onSelectKey: ((KeyboardKey) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isVisible = false
@@ -50,13 +54,40 @@ struct KeyboardStageView: View {
                 drawCapRims(in: &context, glow: glow, unit: geometry.unit, toCanvas: geometry.toCanvas)
                 drawAccents(in: &context, glow: glow, unit: geometry.unit, toCanvas: geometry.toCanvas)
             }
+            if let onSelectKey {
+                keySelectionOverlay(onSelectKey)
+            }
         }
         .aspectRatio(caseSize.width / caseSize.height, contentMode: .fit)
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
         .trackingWindowVisibility($isWindowVisible)
-        .accessibilityElement()
+        .accessibilityElement(children: onSelectKey == nil ? .ignore : .contain)
         .accessibilityLabel(L10n.text("Aula F75 Max keyboard preview"))
+    }
+
+    private func keySelectionOverlay(_ select: @escaping (KeyboardKey) -> Void) -> some View {
+        GeometryReader { proxy in
+            let geometry = StageGeometry(size: proxy.size, caseSize: caseSize, padding: padding)
+            ForEach(layout.keys.filter(canSelectKey)) { key in
+                let frame = geometry.toCanvas(key.frame).insetBy(dx: 2, dy: 2)
+                Button {
+                    select(key)
+                } label: {
+                    RoundedRectangle(cornerRadius: geometry.unit * 0.12)
+                        .strokeBorder(
+                            key.id == selectedKeyID ? Color.accentColor : .clear,
+                            lineWidth: 2
+                        )
+                        .frame(width: frame.width, height: frame.height)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .position(x: frame.midX, y: frame.midY)
+                .accessibilityLabel(key.label.isEmpty ? key.id : key.label)
+                .accessibilityAddTraits(key.id == selectedKeyID ? .isSelected : [])
+            }
+        }
     }
 
     private var isPaused: Bool {
