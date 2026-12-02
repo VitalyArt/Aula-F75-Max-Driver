@@ -15,9 +15,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
@@ -42,9 +45,22 @@ private fun grey(v: Float) = android.graphics.Color.rgb((v*255).toInt(),(v*255).
 
 @Composable
 fun StagePanel(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(
-        Brush.radialGradient(listOf(Color(0xff292929),Color(0xff0d0d0d)),radius=900f)
-    ).padding(12.dp), verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
+    val shape = MaterialTheme.shapes.extraLarge
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .clip(shape)
+            .drawWithCache {
+                val backdrop = Brush.radialGradient(
+                    colors = listOf(Color(0xFF292929), Color(0xFF0D0D0D)),
+                    center = Offset(size.width * 0.5f, size.height * 0.35f),
+                    radius = maxOf(size.width, size.height) * 0.75f
+                )
+                onDrawBehind { drawRect(backdrop) }
+            }
+            .padding(AulaSpacing.section),
+        verticalArrangement = Arrangement.spacedBy(AulaSpacing.control),
+        content = content
+    )
 }
 
 /** Cache the expensive cap legends and gradients independently of the RGB frames. */
@@ -87,7 +103,6 @@ private class KeyboardArtwork(val width: Int, val height: Int) {
 @Composable
 fun KeyboardStage(
     settings: LightingSettings,
-    screen: Bitmap? = null,
     modifier: Modifier = Modifier,
     selectedKeyId: String? = null,
     onSelectKey: ((KeyboardKey) -> Unit)? = null
@@ -117,6 +132,7 @@ fun KeyboardStage(
     val artwork=remember(dimensions) { if(dimensions.first>0&&dimensions.second>0) KeyboardArtwork(dimensions.first,dimensions.second) else null }
     DisposableEffect(artwork) {onDispose {artwork?.caps?.recycle();artwork?.glows?.values?.forEach {it.recycle()}}}
     val description=stringResource(R.string.keyboard_preview)
+    val selectedKeyColor = MaterialTheme.colorScheme.primary.toArgb()
     val selection = if (onSelectKey == null) Modifier else Modifier.pointerInput(onSelectKey) {
         detectTapGestures { position ->
             val unit = size.width / 17.1f
@@ -146,7 +162,7 @@ fun KeyboardStage(
         p.colorFilter=null;c.drawBitmap(a.caps,0f,0f,p)
         KeyboardLayout.keys.forEach {key ->
             val selected = key.id == selectedKeyId
-            p.color=if (selected) 0xff8ab4ff.toInt() else LightingEffectRenderer.color(settings,(key.x+key.width/2)/16.0,(key.y+0.5)/6.4,time).argb()
+            p.color=if (selected) selectedKeyColor else LightingEffectRenderer.color(settings,(key.x+key.width/2)/16.0,(key.y+0.5)/6.4,time).argb()
             p.alpha=if (selected) 255 else 115
             p.style=Paint.Style.STROKE
             p.strokeWidth=if (selected) max(1.5f,u*0.09f) else max(0.5f,u*0.03f)
@@ -158,10 +174,16 @@ fun KeyboardStage(
         val display=a.rect(13.95f,0.05f,1.1f,0.9f)
         p.color=grey(0.01f);c.drawRoundRect(display,u*0.08f,u*0.08f,p)
         display.inset(u*0.06f,u*0.06f)
-        if(screen!=null)c.drawBitmap(screen,null,display,p)
-        else {p.color=android.graphics.Color.rgb(12,18,34);c.drawRect(display,p)
-            if(u>=14) {p.color=grey(0.9f);p.textSize=u*0.24f;p.textAlign=Paint.Align.CENTER
-                c.drawText(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date()),display.centerX(),display.centerY()+u*0.08f,p);p.textAlign=Paint.Align.LEFT}}
+        p.color = android.graphics.Color.rgb(12, 18, 34)
+        c.drawRect(display, p)
+        if (u >= 14) {
+            p.color = grey(0.9f)
+            p.textSize = u * 0.24f
+            p.textAlign = Paint.Align.CENTER
+            val timeLabel = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+            c.drawText(timeLabel, display.centerX(), display.centerY() + u * 0.08f, p)
+            p.textAlign = Paint.Align.LEFT
+        }
     }
 }
 

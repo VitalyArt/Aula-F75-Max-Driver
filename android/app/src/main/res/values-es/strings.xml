@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_keys">Teclas</string>
+    <string name="app_menu">Más opciones</string>
+    <string name="app_language">Idioma</string>
+    <string name="navigation_back">Atrás</string>
+    <string name="lighting_effect">Efecto</string>
+    <string name="tab_performance">Respuesta</string>
+    <string name="tab_diagnostics">Diagnóstico</string>
+    <string name="connection_status">Conexión</string>
+    <string name="display_preview">Vista previa de la pantalla del teclado</string>
+    <string name="refresh_battery">Actualizar batería</string>
+    <string name="sync_clock">Sincronizar reloj</string>
+</resources>

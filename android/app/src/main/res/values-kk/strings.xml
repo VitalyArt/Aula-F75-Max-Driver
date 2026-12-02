@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_keys">Пернелер</string>
+    <string name="app_menu">Қосымша әрекеттер</string>
+    <string name="app_language">Тіл</string>
+    <string name="navigation_back">Артқа</string>
+    <string name="lighting_effect">Әсер</string>
+    <string name="tab_performance">Жауап</string>
+    <string name="tab_diagnostics">Диагностика</string>
+    <string name="connection_status">Қосылым</string>
+    <string name="display_preview">Пернетақта экранын алдын ала қарау</string>
+    <string name="refresh_battery">Батарея деңгейін жаңарту</string>
+    <string name="sync_clock">Сағатты синхрондау</string>
+</resources>

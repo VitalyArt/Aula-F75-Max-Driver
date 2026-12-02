@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_keys">Tugmalar</string>
+    <string name="app_menu">Boshqa amallar</string>
+    <string name="app_language">Til</string>
+    <string name="navigation_back">Orqaga</string>
+    <string name="lighting_effect">Effekt</string>
+    <string name="tab_performance">Javob</string>
+    <string name="tab_diagnostics">Diagnostika</string>
+    <string name="connection_status">Ulanish</string>
+    <string name="display_preview">Klaviatura ekrani koʻrinishi</string>
+    <string name="refresh_battery">Quvvat darajasini yangilash</string>
+    <string name="sync_clock">Soatni sozlash</string>
+</resources>

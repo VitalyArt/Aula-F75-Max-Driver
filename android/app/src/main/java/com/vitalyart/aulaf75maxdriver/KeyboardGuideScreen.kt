@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,6 +19,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,37 +28,52 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun KeyboardGuideScreen() {
     var mode by rememberSaveable { mutableStateOf("windows") }
+    var openChapter by rememberSaveable { mutableIntStateOf(guideGroups.first().title) }
     val uriHandler = LocalUriHandler.current
     ScreenColumn {
-        Text(stringResource(R.string.guide_title), style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(R.string.guide_intro), style = MaterialTheme.typography.titleMedium)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.guide_mode), fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    listOf("windows" to "Windows", "mac" to "Mac").forEach { (value, label) ->
-                        FilterChip(selected = mode == value, onClick = { mode = value }, label = { Text(label) })
+        Text(stringResource(R.string.guide_intro), style = MaterialTheme.typography.bodyLarge)
+        SectionCard {
+            Text(stringResource(R.string.guide_mode), style = MaterialTheme.typography.titleMedium)
+            AulaChoices(
+                options = listOf("windows", "mac"),
+                selected = mode,
+                onSelect = { mode = it },
+                label = { if (it == "windows") "Windows" else "Mac" }
+            )
+            Text(
+                stringResource(R.string.guide_mode_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        SectionCard {
+            guideGroups.forEach { group ->
+                val expanded = openChapter == group.title
+                AulaSelector(
+                    label = stringResource(group.title),
+                    icon = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    onClick = { openChapter = if (expanded) 0 else group.title },
+                    modifier = Modifier.semantics { selected = expanded }
+                )
+                if (expanded) {
+                    Column(
+                        Modifier.padding(horizontal = AulaSpacing.control),
+                        verticalArrangement = Arrangement.spacedBy(AulaSpacing.control)
+                    ) {
+                        Text(
+                            stringResource(group.note),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (group.title == R.string.guide_reset_section) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        group.entries.filter { it.mode == "all" || it.mode == mode }.forEach { entry ->
+                            GuideRow(entry)
+                        }
                     }
                 }
-                Text(stringResource(R.string.guide_mode_note), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        guideGroups.forEach { group ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(group.title), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(group.note), style = MaterialTheme.typography.bodyMedium,
-                        color = if (group.title == R.string.guide_reset_section) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                    group.entries.filter { it.mode == "all" || it.mode == mode }.forEachIndexed { index, entry ->
-                        if (index > 0) HorizontalDivider()
-                        GuideRow(entry)
-                    }
-                }
-            }
-        }
-        TextButton(onClick = { uriHandler.openUri(GUIDE_MANUAL_URL) }) {
-            Text(stringResource(R.string.guide_manual))
-        }
+        AulaButton(stringResource(R.string.guide_manual), onClick = { uriHandler.openUri(GUIDE_MANUAL_URL) })
     }
 }
 
@@ -65,7 +85,7 @@ private fun GuideRow(entry: GuideEntry) {
     val spoken = entry.keys.joinToString(" + ") { if (it == "Knob") knob else it } + ": " + action + if (hold.isEmpty()) "" else ". $hold"
     BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }) {
         val keys: @Composable () -> Unit = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline), verticalAlignment = Alignment.CenterVertically) {
                 entry.keys.forEachIndexed { index, key ->
                     if (index > 0) Text("+", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     KeyboardKeycap(key, key == "Knob")
@@ -73,18 +93,18 @@ private fun GuideRow(entry: GuideEntry) {
             }
         }
         val description: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact)) {
                 Text(action)
                 if (entry.hold) Text(hold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (maxWidth >= 480.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(160.dp)) { keys() }
+            Row(horizontalArrangement = Arrangement.spacedBy(AulaSpacing.section), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(180.dp)) { keys() }
                 Box(Modifier.weight(1f)) { description() }
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { keys(); description() }
+            Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.inline)) { keys(); description() }
         }
     }
 }
