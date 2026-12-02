@@ -4,7 +4,7 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="description" content="Download, install and connect Aula F75 Max Driver on macOS, Linux or Android.">
-        <meta name="theme-color" content="#101722">
+        <meta name="theme-color" content="#171a18">
         <meta property="og:title" content="Aula F75 Max Driver · Linux">
         <meta property="og:description" content="Download, install and connect Aula F75 Max Driver on macOS, Linux or Android.">
         <meta property="og:type" content="website">
@@ -59,6 +59,7 @@
             <nav class="toc" aria-label="Contents" data-i18n-aria="contents">
                 <a href="#install" data-i18n="install">Install and open</a>
                 <a href="#connect" data-i18n="connect">Connect your keyboard</a>
+                <a href="#key-mapping" data-i18n="keymapTitle">Key Mapping</a>
                 <a href="#preview" data-i18n="preview">Inside the app</a>
                 <a href="#help" data-i18n="help">If something is not working</a>
             </nav>
@@ -101,26 +102,43 @@ sudo apt install ./AulaF75MaxDriver-v*_*.deb</code></pre>
                 </div>
                 <p data-i18n="connected">Open Home to check that your keyboard or receiver is connected.</p>
             </section>
+            <section id="key-mapping" aria-labelledby="keymap-title">
+                <p class="release-label" data-i18n="nextPreview">Next-release preview</p>
+                <h2 id="keymap-title" data-i18n="keymapTitle">Key Mapping</h2>
+                <p data-i18n="keymapRequirements">Experimental support for the standard ANSI F75 Max. Connect one keyboard in wired mode via USB-C.</p>
+                <ol class="steps keymap-steps">
+                    <li data-i18n="desktopKeys">Open Key Mapping in the sidebar.</li>
+                    <li data-i18n="keymapChoose">Select the Base or Fn layer, choose a key, then assign an action.</li>
+                    <li data-i18n="keymapApply">Select Apply Layer and confirm. The app writes the entire selected layer from your local profile and may replace assignments made in other apps.</li>
+                </ol>
+            </section>
             <section id="preview">
                 <h2 data-i18n="preview">Inside the app</h2>
+                <p class="section-intro" data-i18n="galleryPreview">Screenshots from development builds. Key Mapping and the Android redesign are previews of the next release.</p>
                 <div class="screenshots">
-                    <figure >
+                    <figure>
                         <a href="screenshots/linux-home.png" aria-label="Open full screenshot" data-i18n-aria="fullImage">
                             <img src="screenshots/linux-home.png" alt="Home shows your connection and battery status." data-i18n-alt="homeCaption" width="1100" height="840" loading="lazy" decoding="async">
                         </a>
                         <figcaption data-i18n="homeCaption">Home shows your connection and battery status.</figcaption>
                     </figure>
-                    <figure >
+                    <figure>
                         <a href="screenshots/linux-lighting.png" aria-label="Open full screenshot" data-i18n-aria="fullImage">
                             <img src="screenshots/linux-lighting.png" alt="Lighting lets you choose an effect and adjust it before applying." data-i18n-alt="lightingCaption" width="1100" height="840" loading="lazy" decoding="async">
                         </a>
                         <figcaption data-i18n="lightingCaption">Lighting lets you choose an effect and adjust it before applying.</figcaption>
                     </figure>
-                    <figure >
+                    <figure>
                         <a href="screenshots/linux-screen.png" aria-label="Open full screenshot" data-i18n-aria="fullImage">
                             <img src="screenshots/linux-screen.png" alt="Screen lets you preview an image or GIF before uploading it over USB." data-i18n-alt="screenCaption" width="1100" height="840" loading="lazy" decoding="async">
                         </a>
                         <figcaption data-i18n="screenCaption">Screen lets you preview an image or GIF before uploading it over USB.</figcaption>
+                    </figure>
+                    <figure>
+                        <a href="screenshots/linux-keymap.png" aria-label="Open full screenshot" data-i18n-aria="fullImage">
+                            <img src="screenshots/linux-keymap.png" width="1100" height="840" alt="In Key Mapping, choose a layer, a key and an action." data-i18n-alt="keymapCaption" loading="lazy" decoding="async">
+                        </a>
+                        <figcaption data-i18n="keymapCaption">In Key Mapping, choose a layer, a key and an action.</figcaption>
                     </figure>
                 </div>
             </section>
