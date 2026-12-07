@@ -294,6 +294,11 @@
 
 "System installer unavailable. Install PackageKit and try again." = "O instalador do sistema não está disponível. Instale o PackageKit e tente novamente.";
 
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Conecte o teclado por USB-C ou pelo receptor de 2,4 GHz.";
+"Standard ANSI layout" = "Layout ANSI padrão";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Conecte um teclado AULA F75 Max por USB-C ou pelo receptor de 2,4 GHz.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "A camada %@ no teclado não foi verificada. O perfil local está salvo. Reconecte o teclado e aplique o perfil novamente.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Guia do teclado";
 "guide.intro" = "Segure Fn e pressione a tecla indicada.";
@@ -338,7 +343,3 @@
 "guide.reset_note" = "Restaura os padrões de fábrica do teclado. Suas configurações personalizadas serão perdidas.";
 "guide.reset" = "Restaurar configurações do teclado";
 "guide.manual" = "Abrir manual do F75 Max";
-"Connect the keyboard by USB-C or through the 2.4G receiver." = "Conecte o teclado por USB-C ou pelo receptor de 2,4 GHz.";
-"Standard ANSI layout" = "Layout ANSI padrão";
-"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Conecte um teclado AULA F75 Max por USB-C ou pelo receptor de 2,4 GHz.";
-"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "A camada %@ no teclado não foi verificada. O perfil local está salvo. Reconecte o teclado e aplique o perfil novamente.";

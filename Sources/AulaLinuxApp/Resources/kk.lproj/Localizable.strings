@@ -294,6 +294,11 @@
 
 "System installer unavailable. Install PackageKit and try again." = "Жүйелік орнатушы қолжетімсіз. PackageKit орнатып, қайталаңыз.";
 
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Пернетақтаны USB-C немесе 2.4G қабылдағышы арқылы қосыңыз.";
+"Standard ANSI layout" = "Стандартты ANSI жаймасы";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Бір AULA F75 Max пернетақтасын USB-C немесе оның 2.4G қабылдағышы арқылы қосыңыз.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Пернетақтадағы %@ қабаты тексерілмеді. Жергілікті профиль сақталды. Пернетақтаны қайта қосып, профильді қайта қолданыңыз.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Пернетақта нұсқаулығы";
 "guide.intro" = "Fn пернесін ұстап, көрсетілген пернені басыңыз.";
@@ -338,7 +343,3 @@
 "guide.reset_note" = "Пернетақтаны зауыттық баптауларға қайтарады. Жеке баптаулар жоғалады.";
 "guide.reset" = "Пернетақта баптауларын қалпына келтіру";
 "guide.manual" = "F75 Max нұсқаулығын ашу";
-"Connect the keyboard by USB-C or through the 2.4G receiver." = "Пернетақтаны USB-C немесе 2.4G қабылдағышы арқылы қосыңыз.";
-"Standard ANSI layout" = "Стандартты ANSI жаймасы";
-"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Бір AULA F75 Max пернетақтасын USB-C немесе оның 2.4G қабылдағышы арқылы қосыңыз.";
-"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Пернетақтадағы %@ қабаты тексерілмеді. Жергілікті профиль сақталды. Пернетақтаны қайта қосып, профильді қайта қолданыңыз.";
