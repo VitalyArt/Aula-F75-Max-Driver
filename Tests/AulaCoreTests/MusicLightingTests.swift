@@ -70,6 +70,70 @@ final class MusicLightingTests: XCTestCase {
         XCTAssertGreaterThan(light(resumed, "H"), 0)
     }
 
+    func testAllEffectsProduceDistinctFramesAndFadeWithoutAudio() {
+        var palettes = Set<[UInt32]>()
+        for effect in MusicLightingEffect.allCases {
+            var source = Source(effect: effect)
+            let playing = source.play(count: 12, brightness: 0.5) {
+                0.18 * sin(2 * .pi * 90 * $0)
+                    + 0.13 * sin(2 * .pi * 900 * $0)
+                    + 0.13 * sin(2 * .pi * 6_000 * $0)
+            }.last!
+            let palette = F75MaxLighting.orderedLEDs.compactMap { playing.colors[$0] }
+            XCTAssertTrue(playing.hasSignal, effect.title)
+            XCTAssertEqual(palette.count, F75MaxLighting.orderedLEDs.count, effect.title)
+            XCTAssertTrue(palette.contains { $0 != 0 }, effect.title)
+            XCTAssertTrue(palette.allSatisfy { ($0 >> 16) <= 128 && ($0 >> 8 & 255) <= 128 && ($0 & 255) <= 128 })
+            palettes.insert(palette)
+            let silence = source.play(count: 12) { _ in 0 }.last!
+            XCTAssertFalse(silence.hasSignal, effect.title)
+            XCTAssertTrue(silence.colors.values.allSatisfy { $0 == 0 }, effect.title)
+        }
+        XCTAssertEqual(palettes.count, MusicLightingEffect.allCases.count)
+    }
+
+    func testDemoPreviewAnimatesAllEffectsAndLoops() {
+        var snapshots = Set<[UInt32]>()
+        for effect in MusicLightingEffect.allCases {
+            var preview = MusicLightingPreview(effect: effect)
+            let initial = preview.nextFrame()
+            XCTAssertTrue(initial.hasSignal, effect.title)
+            XCTAssertTrue(initial.colors.values.contains { $0 != 0 }, effect.title)
+            snapshots.insert(F75MaxLighting.orderedLEDs.compactMap { initial.colors[$0] })
+            let frames = (0..<12).map { _ in preview.nextFrame() }
+            XCTAssertTrue(frames.contains { $0.colors != initial.colors }, effect.title)
+        }
+        XCTAssertEqual(snapshots.count, MusicLightingEffect.allCases.count)
+        var looping = MusicLightingPreview(effect: .hybridBeatWave)
+        let loop = (0..<90).map { _ in looping.nextFrame() }
+        XCTAssertTrue(loop.allSatisfy(\.hasSignal))
+    }
+
+    func testBassRippleRespondsToBassAttacksRatherThanTrebleAttacks() {
+        var bass = Source(effect: .bassRipple)
+        var treble = Source(effect: .bassRipple)
+        _ = bass.play(count: 8) { _ in 0 }
+        _ = treble.play(count: 8) { _ in 0 }
+        let kick = bass.play(count: 3) { 0.2 * sin(2 * .pi * 90 * $0) }
+        let hat = treble.play(count: 3) { 0.2 * sin(2 * .pi * 7_000 * $0) }
+        XCTAssertGreaterThan(kick.map { light($0, "H") }.max()!, 100)
+        XCTAssertLessThan(hat.map { light($0, "H") }.max()!, 10)
+    }
+
+    func testWaterfallMovesRecentBassIntoOlderRowsWhileAnalyzerShowsCurrentSpectrum() {
+        func changingTone(_ time: Double) -> Double {
+            0.18 * sin(2 * .pi * (time < 0.6 ? 90 : 11_800) * time)
+        }
+        var waterfall = Source(effect: .spectralWaterfall)
+        var analyzer = Source(effect: .spectrumAnalyzer)
+        let history = waterfall.play(count: 18, changingTone).last!
+        let bass = analyzer.play(count: 12, changingTone).last!
+        let treble = analyzer.play(count: 9, changingTone).last!
+        XCTAssertGreaterThan(light(history, "Ctrl"), light(history, "Esc") + 80)
+        XCTAssertGreaterThan(light(treble, "Right"), light(bass, "Right") + 100)
+        XCTAssertLessThan(light(treble, "Ctrl"), light(bass, "Ctrl") - 100)
+    }
+
     func testPerKeyFrameKeepsLEDOrderAndZeroPadding() {
         let colors: [Int: UInt32] = [96: 0xC41209, 99: 0x42FA11, 100: 0x012345, 102: 0xF01252]
         let frame = F75MaxLighting.realtimeFrame(colors: colors)
@@ -95,9 +159,9 @@ final class MusicLightingTests: XCTestCase {
         let sampleRate: Double
         var position = 0
 
-        init(sampleRate: Double = 48_000) {
+        init(sampleRate: Double = 48_000, effect: MusicLightingEffect = .hybridBeatWave) {
             self.sampleRate = sampleRate
-            music = MusicLighting(sampleRate: sampleRate)
+            music = MusicLighting(sampleRate: sampleRate, effect: effect)
             pcm = MusicPCMBuffer(capacity: Int(sampleRate * 0.12))
         }
 

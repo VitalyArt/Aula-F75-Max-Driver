@@ -17,6 +17,7 @@ struct KeyboardStageView: View {
     var selectedKeyID: String? = nil
     var selectedKeyIDs: Set<String> = []
     var customColors: [String: Color]? = nil
+    var illuminatesKeycaps: Bool = false
     var canSelectKey: (KeyboardKey) -> Bool = { _ in true }
     var onSelectKey: ((KeyboardKey) -> Void)? = nil
 
@@ -222,7 +223,13 @@ struct KeyboardStageView: View {
         for key in layout.keys {
             let cap = toCanvas(key.frame).insetBy(dx: unit * 0.075, dy: unit * 0.075)
             let capShape = Path(roundedRect: cap, cornerRadius: unit * 0.13, style: .continuous)
-            context.stroke(capShape, with: .color(glow[key.id, default: .clear].opacity(0.45)), lineWidth: max(0.5, unit * 0.03))
+            let color = glow[key.id, default: .clear]
+            if illuminatesKeycaps {
+                context.blendMode = .screen
+                context.fill(capShape, with: .color(color.opacity(0.62)))
+                context.blendMode = .normal
+            }
+            context.stroke(capShape, with: .color(color.opacity(0.45)), lineWidth: max(0.5, unit * 0.03))
         }
     }
 

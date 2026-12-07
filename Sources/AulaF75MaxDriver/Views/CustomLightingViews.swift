@@ -54,6 +54,9 @@ struct ReactiveLightingView: View {
 
     var body: some View {
         DeviceRequirementNote(mode == .music ? .usbCable : .keyboardConfiguration)
+        if mode == .music {
+            MusicEffectPreview(effect: model.musicEffect, settings: model.lightingSettings)
+        }
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
                 Picker(L10n.text("Reactive Lighting"), selection: $mode) {
@@ -64,6 +67,15 @@ struct ReactiveLightingView: View {
                 .pickerStyle(.segmented)
                 .disabled(model.reactiveMode != nil)
                 if mode == .music {
+                    CardRow(title: L10n.text("Music Effect")) {
+                        Picker(L10n.text("Music Effect"), selection: $model.musicEffect) {
+                            ForEach(MusicLightingEffect.allCases, id: \.self) { effect in
+                                Text(L10n.text(effect.title)).tag(effect)
+                            }
+                        }
+                        .labelsHidden()
+                        .disabled(model.reactiveMode != nil)
+                    }
                     CardRow(title: L10n.text("Brightness Limit")) {
                         Picker(L10n.text("Brightness Limit"), selection: $model.rgbBrightness) {
                             ForEach(1...5, id: \.self) { level in Text("\(level)").tag(level) }
@@ -105,6 +117,59 @@ struct ReactiveLightingView: View {
 
     private var canStart: Bool {
         return model.canStartReactiveLighting(mode) && !model.isWorking
+    }
+}
+
+private struct MusicEffectPreview: View {
+    private struct Playback: Equatable {
+        let effect: MusicLightingEffect
+        let reduceMotion: Bool
+    }
+
+    let effect: MusicLightingEffect
+    let settings: LightingSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isWindowVisible = true
+    @State private var colors: [Int: UInt32] = [:]
+
+    var body: some View {
+        StageBackdrop {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.text("Preview · simulated music"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                KeyboardStageView(settings: settings, isAnimating: false, customColors: keyColors,
+                                  illuminatesKeycaps: true)
+                    .frame(maxHeight: 300)
+            }
+        }
+        .trackingWindowVisibility($isWindowVisible)
+        .task(id: Playback(effect: effect, reduceMotion: reduceMotion)) { await animate() }
+    }
+
+    private var keyColors: [String: Color] {
+        let brightness = Double(settings.brightness) / 5 / 255
+        return Dictionary(uniqueKeysWithValues: KeyboardLayout.f75Max.keys.compactMap { key in
+            guard let led = F75MaxLighting.ledIndex(for: key.id) else { return nil }
+            let rgb = colors[led, default: 0]
+            return (key.id, Color(.sRGB, red: Double(rgb >> 16) * brightness,
+                                  green: Double(rgb >> 8 & 255) * brightness,
+                                  blue: Double(rgb & 255) * brightness))
+        })
+    }
+
+    private func animate() async {
+        var preview = MusicLightingPreview(effect: effect)
+        colors = preview.nextFrame().colors
+        guard !reduceMotion else { return }
+        let clock = ContinuousClock()
+        while !Task.isCancelled {
+            let deadline = clock.now.advanced(by: .milliseconds(isWindowVisible ? 50 : 250))
+            do { try await clock.sleep(until: deadline) } catch { return }
+            if isWindowVisible {
+                colors = preview.nextFrame().colors
+            }
+        }
     }
 }
 

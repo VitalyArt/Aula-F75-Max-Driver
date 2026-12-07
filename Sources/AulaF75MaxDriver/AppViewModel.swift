@@ -75,6 +75,7 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var perKeyColors: [String: UInt32] = [:]
     @Published private(set) var lightingTransferStatus: String?
     @Published private(set) var reactiveMode: ReactiveLightingMode?
+    @Published var musicEffect = MusicLightingEffect.hybridBeatWave
     @Published private(set) var musicHasSignal = false
     private var reactiveTask: Task<Void, Never>?
     private var reactiveSessionID: UUID?
@@ -583,6 +584,7 @@ final class AppViewModel: ObservableObject {
         let perKeyBrightness = lastPerKeyBrightness
         let brightnessLevel = rgbBrightness
         let brightness = Double(brightnessLevel) / 5
+        let effect = musicEffect
         reactiveSessionID = id
         reactiveUsesReceiver = useReceiver
         reactiveMode = mode
@@ -619,7 +621,7 @@ final class AppViewModel: ObservableObject {
                     }
                     try device.beginLiveLighting()
                     if #available(macOS 14.2, *), let capture {
-                        var music = MusicLighting(sampleRate: capture.sampleRate)
+                        var music = MusicLighting(sampleRate: capture.sampleRate, effect: effect)
                         var hadSignal = false
                         let clock = ContinuousClock()
                         while !Task.isCancelled {

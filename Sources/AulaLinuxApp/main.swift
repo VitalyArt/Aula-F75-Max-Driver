@@ -235,7 +235,7 @@ public func aulaLinuxReleaseMusicBuffer(_ buffer: UnsafeMutableRawPointer) {
 public func aulaLinuxRunReactive(
     _ output: UnsafeMutablePointer<CChar>?, _ capacity: Int32, _ mode: Int32, _ brightness: Int32,
     _ speed: Int32, _ direction: Int32, _ colorful: Int32, _ color: Int32,
-    _ pcmBuffer: UnsafeMutableRawPointer?, _ brightnessLimit: Int32, _ wireless: Int32,
+    _ pcmBuffer: UnsafeMutableRawPointer?, _ brightnessLimit: Int32, _ wireless: Int32, _ musicEffect: Int32,
     _ context: UnsafeMutableRawPointer?,
     _ sample: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<Double>?) -> Int32,
     _ reportSignal: @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
@@ -267,7 +267,8 @@ public func aulaLinuxRunReactive(
             return L10n.text("Reactive lighting stopped.")
         }
 
-        var music = pcm.map { _ in MusicLighting(sampleRate: 48_000) }
+        let effect = MusicLightingEffect(rawValue: Int(musicEffect)) ?? .hybridBeatWave
+        var music = pcm.map { _ in MusicLighting(sampleRate: 48_000, effect: effect) }
         var cpu = CPULighting()
         try backend.runReactiveLighting(restore: settings) {
             while let load = try nextLoad() {

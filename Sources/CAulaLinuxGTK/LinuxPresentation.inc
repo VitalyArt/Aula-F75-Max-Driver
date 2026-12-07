@@ -3,6 +3,9 @@
 extern void aula_preview_color(int, int, int, int, int, int, double, double, double, double *);
 extern int aula_preview_key(int, double *, char *);
 extern int aula_profiles(int, int, const char *, int *, char *, int);
+extern void *aula_music_preview_create(int effect);
+extern void aula_music_preview_advance(void *preview, uint32_t *colors, int count);
+extern void aula_music_preview_destroy(void *preview);
 
 typedef struct { double x, y, w, h, light, row; char label[32]; } PreviewKey;
 static PreviewKey preview_keys[96];
@@ -10,7 +13,11 @@ static int preview_key_count;
 
 typedef struct {
     AulaLinuxUI *ui;
-    int kind; /* 0 home, 1 editing, 2 screen, 3 keymap */
+    int kind; /* 0 home, 1 editing, 2 screen, 3 keymap, 4 per key, 5 music */
+    void *music_preview;
+    int music_effect;
+    gint64 music_frame_time;
+    uint32_t music_colors[96];
     cairo_surface_t *caps, *base;
     cairo_surface_t *halos[16];
     double halo_widths[16];
@@ -34,7 +41,7 @@ static gboolean lighting_equal(LightingState a, LightingState b) {
 
 static LightingState stage_lighting(KeyboardStage *stage) {
     if (stage->kind == 3) return (LightingState){1, 2, 2, 0, 0, 0xffffff};
-    if (stage->kind == 1) return current_lighting(stage->ui);
+    if (stage->kind == 1 || stage->kind == 5) return current_lighting(stage->ui);
     if (stage->ui->has_applied) return stage->ui->applied;
     return (LightingState){7, 2, 2, 0, 0, 0xffffff};
 }
@@ -139,6 +146,20 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
     gboolean animations=TRUE;
     g_object_get(gtk_settings_get_default(),"gtk-enable-animations",&animations,NULL);
     double time=animations ? (g_get_monotonic_time()-stage->ui->animation_start)/1e6 : 1.7;
+    if (stage->kind == 5) {
+        int effect = selected_index(stage->ui->music_effect, 0);
+        gint64 now = g_get_monotonic_time();
+        gboolean reset = !stage->music_preview || stage->music_effect != effect;
+        if (reset) {
+            if (stage->music_preview) aula_music_preview_destroy(stage->music_preview);
+            stage->music_preview = aula_music_preview_create(effect);
+            stage->music_effect = effect;
+        }
+        if (reset || (animations && now - stage->music_frame_time >= 48000)) {
+            aula_music_preview_advance(stage->music_preview, stage->music_colors, preview_key_count);
+            stage->music_frame_time = now;
+        }
+    }
     double unit=fmin((width-32.)/17.1,(height-24.)/7.4);
     if(!stage->caps || stage->width!=width || stage->height!=height) {
         if(stage->caps) cairo_surface_destroy(stage->caps);
@@ -156,11 +177,12 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
     double colors[96][3];
     for(int i=0;i<preview_key_count;i++) {
         PreviewKey k=preview_keys[i];
-        if (stage->kind == 4) {
-            uint32_t color = stage->ui->key_colors[i];
-            colors[i][0] = ((color >> 16) & 255) / 255.;
-            colors[i][1] = ((color >> 8) & 255) / 255.;
-            colors[i][2] = (color & 255) / 255.;
+        if (stage->kind == 4 || stage->kind == 5) {
+            uint32_t color = stage->kind == 4 ? stage->ui->key_colors[i] : stage->music_colors[i];
+            double scale = stage->kind == 4 ? 1. / 255 : settings.brightness / (5. * 255);
+            colors[i][0] = ((color >> 16) & 255) * scale;
+            colors[i][1] = ((color >> 8) & 255) * scale;
+            colors[i][2] = (color & 255) * scale;
         } else {
             effect_color(settings,(k.x+k.w/2)/16.,(k.y+k.h/2)/6.4,time,colors[i]);
         }
@@ -192,6 +214,12 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
     for(int i=0;i<preview_key_count;i++) {
         PreviewKey k=preview_keys[i];
         rounded(cr,k.x+.625,k.y+.575,k.w-.15,k.h-.15,.13);
+        if (stage->kind == 5) {
+            cairo_set_operator(cr,CAIRO_OPERATOR_SCREEN);
+            cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.62);
+            cairo_fill_preserve(cr);
+            cairo_set_operator(cr,CAIRO_OPERATOR_OVER);
+        }
         gboolean selected = selected_key == i || (stage->kind == 4 && stage->ui->key_selected[i]);
         if (selected) cairo_set_source_rgb(cr,.54,.71,1);
         else cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.45);
@@ -223,6 +251,7 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
 
 static void free_stage(gpointer data) {
     KeyboardStage *s=data;
+    if(s->music_preview) aula_music_preview_destroy(s->music_preview);
     if(s->caps) cairo_surface_destroy(s->caps);
     if(s->base) cairo_surface_destroy(s->base);
     for(int i=0;i<s->halo_count;i++) cairo_surface_destroy(s->halos[i]);
@@ -556,7 +585,10 @@ static gboolean animate_previews(gpointer data) {
         ui->last_clock_redraw=g_get_monotonic_time();
     }
     if(!g_strcmp0(page,"home")) gtk_widget_queue_draw(ui->home_stage);
-    else if(!g_strcmp0(page,"lighting")) gtk_widget_queue_draw(ui->lighting_stage);
+    else if(!g_strcmp0(page,"lighting")) {
+        if(gtk_widget_get_mapped(ui->lighting_stage)) gtk_widget_queue_draw(ui->lighting_stage);
+        if(gtk_widget_get_mapped(ui->music_stage)) gtk_widget_queue_draw(ui->music_stage);
+    }
     else if(!g_strcmp0(page,"screen")) {
         if(ui->display_bytes && ui->display_frames && ui->display_frames->len>1) {
             const unsigned char *bytes=g_bytes_get_data(ui->display_bytes,NULL);

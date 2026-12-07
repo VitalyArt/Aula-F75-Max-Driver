@@ -1,7 +1,7 @@
 typedef struct {
     GCancellable *cancel;
     gboolean music, wireless, audio_failed;
-    int brightness_limit, has_signal;
+    int brightness_limit, music_effect, has_signal;
     guint status_timer;
     void *pcm;
     LightingState restore;
@@ -149,7 +149,7 @@ static void reactive_worker(GTask *task, gpointer source, gpointer data, GCancel
     if (ready && !g_cancellable_is_cancelled(job->cancel)) {
         LightingState s = job->restore;
         aula_linux_run_reactive(job->result, sizeof(job->result), s.mode, s.brightness, s.speed,
-            s.direction, s.colorful, s.color, job->pcm, job->brightness_limit, job->wireless, job,
+            s.direction, s.colorful, s.color, job->pcm, job->brightness_limit, job->wireless, job->music_effect, job,
             reactive_sample, reactive_report_signal);
     } else if (!g_cancellable_is_cancelled(job->cancel)) {
         g_strlcpy(job->result, L("System audio is unavailable. Check PulseAudio or PipeWire."), sizeof(job->result));
@@ -199,6 +199,7 @@ static void toggle_reactive(GtkButton *button, gpointer data) {
     ReactiveJob *job = g_new0(ReactiveJob, 1);
     job->cancel = g_object_ref(ui->reactive_cancel);
     job->music = music;
+    job->music_effect = selected_index(ui->music_effect, 0);
     job->wireless = ui->reactive_wireless;
     job->brightness_limit = current_lighting(ui).brightness;
     job->restore = ui->has_applied ? ui->applied : current_lighting(ui);
@@ -284,6 +285,7 @@ static void update_custom_controls(AulaLinuxUI *ui) {
         : "Connect the keyboard by USB-C or through the 2.4G receiver."));
     gtk_widget_set_visible(ui->reactive_note, !connected);
     gtk_widget_set_sensitive(ui->reactive_source, !ui->reactive_cancel);
+    gtk_widget_set_sensitive(ui->music_effect_row, !ui->reactive_cancel);
     gtk_widget_set_sensitive(ui->music_brightness_row, !ui->reactive_cancel);
     gtk_widget_set_sensitive(ui->reactive_toggle, ui->reactive_cancel || (!ui->busy && connected));
     gtk_button_set_label(GTK_BUTTON(ui->reactive_toggle), L(ui->reactive_cancel ? "Stop" : "Start"));
@@ -328,9 +330,16 @@ static void set_per_key(GtkButton *button, gpointer data) {
 
 static void apply_per_key(GtkButton *button, gpointer data) { (void)button; start_command(data, 10); }
 
+static void music_preview_changed(GObject *object, gpointer data) {
+    (void)object;
+    gtk_widget_queue_draw(GTK_WIDGET(data));
+}
+
 static void reactive_source_changed(GtkComboBox *combo, gpointer data) {
     AulaLinuxUI *ui = data;
     gboolean music = gtk_combo_box_get_active(combo) == 0;
+    gtk_widget_set_visible(ui->music_preview, music);
+    gtk_widget_set_visible(ui->music_effect_row, music);
     gtk_widget_set_visible(ui->music_brightness_row, music);
     gtk_widget_set_visible(ui->cpu_hint, !music);
     update_custom_controls(ui);
@@ -366,11 +375,25 @@ static void create_custom_lighting(GtkStack *stack, AulaLinuxUI *ui) {
     GtkWidget *reactive = vbox_new(12);
     ui->reactive_note = requirement_note("Connect exactly one AULA F75 Max by USB-C.");
     gtk_box_append(GTK_BOX(reactive), ui->reactive_note);
+    ui->music_preview = vbox_new(8);
+    add_class(ui->music_preview, "stage-backdrop");
+    ui->music_stage = keyboard_stage(ui, 5, 300);
+    gtk_box_append(GTK_BOX(ui->music_preview), label_new("Preview · simulated music", "muted"));
+    gtk_box_append(GTK_BOX(ui->music_preview), ui->music_stage);
+    gtk_box_append(GTK_BOX(reactive), ui->music_preview);
     const char *sources[] = {"Music", "CPU Load"};
     ui->reactive_source = make_combo(sources, G_N_ELEMENTS(sources), 0);
+    // Keep these indices in sync with MusicLightingEffect.
+    const char *effects[] = {"Hybrid Beat Wave", "Spectrum Analyzer", "Bass Ripple",
+        "Frequency Zones", "Spectral Waterfall", "Reactive Plasma"};
+    ui->music_effect = make_combo(effects, G_N_ELEMENTS(effects), 0);
+    ui->music_effect_row = setting_row("Music Effect", ui->music_effect);
     GtkAdjustment *brightness = gtk_spin_button_get_adjustment(GTK_SPIN_BUTTON(ui->rgb_brightness));
     ui->music_brightness_row = setting_row("Brightness Limit", gtk_spin_button_new(brightness, 1, 0));
+    g_signal_connect(ui->music_effect, "changed", G_CALLBACK(music_preview_changed), ui->music_stage);
+    g_signal_connect_object(brightness, "value-changed", G_CALLBACK(music_preview_changed), ui->music_stage, 0);
     gtk_box_append(GTK_BOX(reactive), setting_row("Reactive Lighting", ui->reactive_source));
+    gtk_box_append(GTK_BOX(reactive), ui->music_effect_row);
     gtk_box_append(GTK_BOX(reactive), ui->music_brightness_row);
     ui->cpu_hint = label_new("20% green · 55% yellow · 90% red", "muted");
     gtk_box_append(GTK_BOX(reactive), ui->cpu_hint);

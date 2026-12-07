@@ -28,7 +28,7 @@ extern void *aula_linux_create_music_buffer(void);
 extern void aula_linux_append_music(void *buffer, const float *samples, int frames);
 extern void aula_linux_release_music_buffer(void *buffer);
 extern void aula_linux_run_reactive(char *out, int capacity, int mode, int brightness, int speed,
-    int direction, int colorful, int color, void *pcm, int brightness_limit, int wireless, void *context,
+    int direction, int colorful, int color, void *pcm, int brightness_limit, int wireless, int music_effect, void *context,
     int (*sample)(void *, double *), void (*report_signal)(void *, int));
 extern void aula_linux_apply_keymap(char *buffer, int capacity, int layer);
 extern void aula_linux_apply_rgb(char *buffer, int capacity, int mode, int brightness, int speed, int direction, int colorful, int color);
@@ -202,7 +202,9 @@ typedef struct {
     gboolean loading_keymap;
     GtkWidget *macro_new, *macro_edit;
     GtkWidget *per_key_stage, *per_key_color, *per_key_set, *per_key_apply, *per_key_note;
-    GtkWidget *reactive_source, *music_brightness_row, *reactive_status, *reactive_toggle, *reactive_note, *cpu_hint;
+    GtkWidget *reactive_source, *music_effect, *music_effect_row, *music_brightness_row;
+    GtkWidget *music_preview, *music_stage;
+    GtkWidget *reactive_status, *reactive_toggle, *reactive_note, *cpu_hint;
     int per_key_brightness, reactive_pending_command;
     uint32_t key_colors[96];
     gboolean key_selected[96], quit_after_reactive, reactive_wireless;

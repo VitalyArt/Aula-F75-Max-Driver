@@ -54,9 +54,9 @@ void aula_linux_append_music(void *buffer,const float *samples,int frames) {
 }
 void aula_linux_release_music_buffer(void *buffer) { (void)buffer; }
 void aula_linux_run_reactive(char *out,int capacity,int mode,int brightness,int speed,int direction,
-    int colorful,int color,void *pcm,int brightness_limit,int wireless,void *context,int (*sample)(void *,double *),
+    int colorful,int color,void *pcm,int brightness_limit,int wireless,int music_effect,void *context,int (*sample)(void *,double *),
     void (*report_signal)(void *,int)) {
-    (void)pcm; (void)brightness_limit; (void)wireless; (void)report_signal;
+    (void)pcm; (void)brightness_limit; (void)wireless; (void)music_effect; (void)report_signal;
     (void)mode; (void)brightness; (void)speed; (void)direction; (void)colorful; (void)color;
     double load;
     while (sample(context, &load) == 1) {}
@@ -189,11 +189,18 @@ int main(int argc,char **argv) {
     assert(ui->key_colors[1]==0x00ff00);
     start_command(ui,10); wait_command(ui);
     assert(ui->per_key_brightness>0);
+    assert(gtk_widget_get_visible(ui->music_effect_row));
+    assert(gtk_widget_get_visible(ui->music_preview));
+    assert(gtk_combo_box_get_active(GTK_COMBO_BOX(ui->music_effect))==0);
+    assert(gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(ui->music_effect)),NULL)==6);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(ui->music_effect),4);
     assert(gtk_widget_get_visible(ui->music_brightness_row));
     GtkWidget *music_brightness=gtk_widget_get_last_child(ui->music_brightness_row);
     assert(gtk_spin_button_get_adjustment(GTK_SPIN_BUTTON(music_brightness))==
         gtk_spin_button_get_adjustment(GTK_SPIN_BUTTON(ui->rgb_brightness)));
     gtk_combo_box_set_active(GTK_COMBO_BOX(ui->reactive_source),1);
+    assert(!gtk_widget_get_visible(ui->music_effect_row));
+    assert(!gtk_widget_get_visible(ui->music_preview));
     assert(!gtk_widget_get_visible(ui->music_brightness_row));
     toggle_reactive(NULL,ui);
     assert(ui->reactive_cancel);
@@ -235,8 +242,19 @@ int main(int argc,char **argv) {
     assert(!ui->reactive_cancel);
     mock_wireless_configuration=1; refresh_status(ui);
     gtk_combo_box_set_active(GTK_COMBO_BOX(ui->reactive_source),0);
+    assert(gtk_widget_get_visible(ui->music_effect_row));
+    assert(gtk_widget_get_visible(ui->music_preview));
+    assert(gtk_combo_box_get_active(GTK_COMBO_BOX(ui->music_effect))==4);
     assert(gtk_widget_get_visible(ui->reactive_note));
     assert(!gtk_widget_get_sensitive(ui->reactive_toggle));
+    GtkStack *lighting_tabs=GTK_STACK(gtk_widget_get_ancestor(ui->music_stage,GTK_TYPE_STACK));
+    choose_page(ui,1);
+    gtk_stack_set_visible_child_name(lighting_tabs,"reactive");
+    pump(150);
+    assert(gtk_widget_get_mapped(ui->music_stage));
+    screenshot(ui,"music-preview.png");
+    assert(!ui->reactive_cancel);
+    gtk_stack_set_visible_child_name(lighting_tabs,"effects");
     gtk_combo_box_set_active(GTK_COMBO_BOX(ui->reactive_source),1);
     ui->per_key_brightness=0;
     start_command(ui,10); wait_command(ui);

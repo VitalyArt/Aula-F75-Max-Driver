@@ -396,6 +396,14 @@
 "The reactive lighting source is unavailable." = "Источник данных для реактивной подсветки недоступен.";
 "Quit" = "Выйти";
 
+"Preview · simulated music" = "Предпросмотр · демо-музыка";
+"Music Effect" = "Музыкальный эффект";
+"Hybrid Beat Wave" = "Градиент с ударными волнами";
+"Spectrum Analyzer" = "Анализатор спектра";
+"Bass Ripple" = "Басовая волна";
+"Frequency Zones" = "Частотные зоны";
+"Spectral Waterfall" = "Спектральный водопад";
+"Reactive Plasma" = "Реактивная плазма";
 "Brightness Limit" = "Предел яркости";
 "Waiting for system audio…" = "Ожидание звука…";
 "Connect the keyboard by USB-C or through the 2.4G receiver." = "Подключите клавиатуру по USB-C или через приёмник 2.4G.";
