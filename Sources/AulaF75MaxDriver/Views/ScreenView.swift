@@ -7,14 +7,15 @@ import UniformTypeIdentifiers
 struct ScreenView: View {
     @EnvironmentObject private var model: AppViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showsCropEditor = false
     @State private var isDropTargeted = false
     @State private var isWindowVisible = true
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                stage
                 DeviceRequirementNote(.usbCable)
+                stage
                 controls
             }
             .pageColumn()
@@ -22,6 +23,14 @@ struct ScreenView: View {
         .scrollBounceBehavior(.basedOnSize)
         .navigationTitle(SidebarPage.screen.title)
         .trackingWindowVisibility($isWindowVisible)
+        .sheet(isPresented: $showsCropEditor) {
+            if let url = model.selectedFile {
+                PhotoCropEditor(url: url, initialCrop: model.photoCrop) { crop in
+                    guard model.selectedFile == url else { return }
+                    model.setPhotoCrop(crop)
+                }
+            }
+        }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first else { return false }
             model.selectImage(at: url)
@@ -119,6 +128,17 @@ struct ScreenView: View {
                         .disabled(model.isWorking)
                     }
                 }
+                if let file = model.selectedFile, file.pathExtension.lowercased() != "gif" {
+                    CardRow(title: L10n.text("Crop")) {
+                        HStack {
+                            if model.photoCrop != nil {
+                                Button(L10n.text("Clear Crop")) { model.setPhotoCrop(nil) }
+                            }
+                            Button(L10n.text("Crop…")) { showsCropEditor = true }
+                        }
+                        .disabled(model.isWorking)
+                    }
+                }
                 Divider()
                 CardRow(title: L10n.text("Fit")) {
                     Picker(L10n.text("Fit"), selection: $model.fitMode) {
@@ -129,7 +149,7 @@ struct ScreenView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
-                    .disabled(model.isWorking)
+                    .disabled(model.isWorking || model.photoCrop != nil)
                 }
                 Divider()
                 CardRow(title: L10n.text("Slot")) {

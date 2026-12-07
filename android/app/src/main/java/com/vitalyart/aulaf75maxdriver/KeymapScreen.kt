@@ -38,6 +38,7 @@ internal fun KeymapScreen(state: AulaUiState, model: AulaViewModel) {
     var layer by rememberSaveable { mutableStateOf(KeymapLayer.BASE) }
     var keyId by rememberSaveable { mutableStateOf("Q") }
     var confirm by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<KeyboardMacro?>(null) }
     val selected = state.keymap[layer]?.get(keyId)
     val keys = sourceKeys.map { it.id to keyName(it) }
     val actions: List<Pair<KeymapAction?, String>> = listOf(null to stringResource(R.string.keymap_factory_action)) +
@@ -51,10 +52,14 @@ internal fun KeymapScreen(state: AulaUiState, model: AulaViewModel) {
             KeymapAction.Media(0xe2) to stringResource(R.string.keymap_mute),
             KeymapAction.Media(0xe9) to stringResource(R.string.keymap_volume_up),
             KeymapAction.Media(0xea) to stringResource(R.string.keymap_volume_down)
-        )
+        ) + state.macros.map { KeymapAction.Macro(it.id) to it.name }
 
+    val needsPermission = state.needsConfigurationPermission
     Column(Modifier.fillMaxSize()) {
         ScreenColumn(Modifier.weight(1f)) {
+            if (!state.canApplyKeymap && !state.isWorking && !needsPermission) {
+                DeviceRequirementNote(R.string.keymap_connect)
+            }
             WorkspaceColumns(
                 preview = {
                     StagePanel {
@@ -84,6 +89,12 @@ internal fun KeymapScreen(state: AulaUiState, model: AulaViewModel) {
                             Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact)) {
                                 Text(stringResource(R.string.keymap_assigned_action), style = MaterialTheme.typography.titleMedium)
                                 KeymapMenu(selected, actions, !state.isWorking) { model.setKeymapAction(layer, keyId, it) }
+                            }
+                            AulaButton(stringResource(R.string.custom_new_macro), { editing = KeyboardMacro() }, enabled = !state.isWorking)
+                            if (selected is KeymapAction.Macro) {
+                                AulaButton(stringResource(R.string.custom_edit_macro), {
+                                    editing = state.macros.firstOrNull { it.id == selected.id }
+                                }, enabled = !state.isWorking)
                             }
                             if (selected != null) {
                                 AulaButton(
@@ -116,18 +127,10 @@ internal fun KeymapScreen(state: AulaUiState, model: AulaViewModel) {
                         .padding(horizontal = AulaSpacing.pageInset, vertical = AulaSpacing.inline),
                     verticalArrangement = Arrangement.spacedBy(AulaSpacing.inline)
                 ) {
-                    val needsPermission = !state.isWorking && state.isWiredConnected && !state.wiredPermissionGranted
-                    if (!state.canApplyKeymap && !state.isWorking && !needsPermission) {
-                        Text(
-                            stringResource(R.string.keymap_connect),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     AulaButton(
                         label = stringResource(if (needsPermission) R.string.keymap_usb_permission else R.string.keymap_apply),
                         onClick = {
-                            if (needsPermission) model.requestKeymapPermission() else confirm = true
+                            if (needsPermission) model.requestConfigurationPermission() else confirm = true
                         },
                         enabled = state.canApplyKeymap || needsPermission,
                         modifier = Modifier.fillMaxWidth(),
@@ -138,11 +141,16 @@ internal fun KeymapScreen(state: AulaUiState, model: AulaViewModel) {
         }
     }
 
+    editing?.let { macro -> MacroEditor(macro, { editing = null }) { model.saveMacro(layer, keyId, it) } }
+
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text(stringResource(R.string.keymap_confirm, layerName(layer))) },
-            text = { Text(stringResource(R.string.keymap_overwrite)) },
+            text = {
+                Text(stringResource(if (state.keymap[layer].orEmpty().values.any { it is KeymapAction.Macro })
+                    R.string.custom_macro_overwrite else R.string.keymap_overwrite))
+            },
             confirmButton = {
                 TextButton(onClick = { confirm = false; model.applyKeymap(layer) }) {
                     Text(stringResource(R.string.keymap_apply))

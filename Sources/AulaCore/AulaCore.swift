@@ -210,6 +210,68 @@ public enum AulaWirelessReports {
         return report
     }
 
+    public static func perKeyReports(colors: [Int: UInt32], brightness: Int) -> [[UInt8]] {
+        let mode = rgbLEDReport(mode: 0x80, brightness: min(max(brightness, 1), 5),
+                                speed: 0, direction: 0, colorful: 0, color: 0)
+        return [mode] + tableReports(command: 0x14, bytes: F75MaxLighting.persistentTable(colors: colors))
+    }
+
+    static let chunkLength = 28
+
+    static func tableReports(command: UInt8, bytes: [UInt8]) -> [[UInt8]] {
+        stride(from: 0, to: bytes.count, by: chunkLength).enumerated().map { index, offset in
+            let chunk = bytes[offset..<min(offset + chunkLength, bytes.count)]
+            return chunkReport(command: command, index: index, bytes: chunk, length: chunk.count)
+        }
+    }
+
+    static func chunkReport(command: UInt8, index: Int, bytes: ArraySlice<UInt8>, length: Int) -> [UInt8] {
+        var report = [UInt8](repeating: 0, count: 32)
+        report[0] = command
+        report[1] = UInt8(length)
+        report[2] = UInt8(index)
+        report.replaceSubrange(3..<(3 + bytes.count), with: bytes)
+        AulaChecksum.apply(to: &report, checksumIndex: 31)
+        return report
+    }
+
+    public static func writePerKey(
+        colors: [Int: UInt32],
+        brightness: Int,
+        send: ([UInt8]) throws -> Void,
+        waitFor: ([UInt8]) throws -> Bool
+    ) throws {
+        try writeConfirmed(perKeyReports(colors: colors, brightness: brightness),
+                           operation: "per-key lighting", send: send, waitFor: waitFor)
+    }
+
+    public static func writeConfirmed(
+        _ reports: [[UInt8]],
+        operation: String,
+        send: ([UInt8]) throws -> Void,
+        waitFor: ([UInt8]) throws -> Bool
+    ) throws {
+        let wake = batteryQuery(includeReportID: false, length: 32)
+        try send(wake)
+        _ = try waitFor(Array(wake.prefix(3)))
+
+        for (index, report) in reports.enumerated() {
+            let header = Array(report.prefix(3))
+            var confirmed = false
+            for _ in 0..<4 {
+                try send(report)
+                if try waitFor(header) {
+                    confirmed = true
+                    break
+                }
+            }
+            guard confirmed else {
+                throw AulaError.hidFailed("2.4G \(operation) acknowledgement (report \(index + 1))", -1)
+            }
+            Thread.sleep(forTimeInterval: 0.035)
+        }
+    }
+
     public static func keyResponseReport(responseLevel: Int, fnSwitch: Int, sleepTime: Int) -> [UInt8] {
         var report = [UInt8](repeating: 0, count: 32)
         report[0] = 0x07

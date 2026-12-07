@@ -69,6 +69,104 @@ final class AulaDevice {
         try transaction.write(sendConfirmed: sendKeymapCommand, send: sendKeymapReport)
     }
 
+    func uploadMacros(_ payload: [UInt8]) throws {
+        try sendKeymapCommand(Self.packet(0x04, 0x19))
+        try sendKeymapCommand(Self.blockCommand(0x15, pages: payload.count / AulaConstants.commandLength))
+        try writeConfigurationPages(payload)
+        try sendKeymapCommand(Self.packet(0x04, 0x02))
+    }
+
+    func applyPerKeyLighting(_ colors: [Int: UInt32], brightness: Int) throws {
+        let table = F75MaxLighting.persistentTable(colors: colors)
+        try restorePerKeyLighting(brightness: brightness)
+        try sendKeymapCommand(Self.packet(0x04, 0x18))
+        try sendKeymapCommand(Self.blockCommand(0x23, pages: 9))
+        try writeConfigurationPages(table)
+        try sendKeymapCommand(Self.packet(0x04, 0x02))
+        try sendKeymapReport(Self.packet(0x04, 0xf0))
+    }
+
+    func restorePerKeyLighting(brightness: Int) throws {
+        var mode = [UInt8](repeating: 0, count: AulaConstants.commandLength)
+        mode[0] = 0x80
+        mode[9] = UInt8(clamping: brightness)
+        mode[14] = 0xaa
+        mode[15] = 0x55
+        try writeLightingMode(mode)
+    }
+
+    func restoreLighting(_ settings: LightingSettings) throws {
+        var mode = [UInt8](repeating: 0, count: AulaConstants.commandLength)
+        mode[0] = UInt8(settings.mode)
+        mode[1] = UInt8(settings.red)
+        mode[2] = UInt8(settings.green)
+        mode[3] = UInt8(settings.blue)
+        mode[8] = settings.colorful ? 1 : 0
+        mode[9] = UInt8(settings.brightness)
+        mode[10] = UInt8(settings.speed)
+        mode[11] = UInt8(settings.direction)
+        mode[14] = 0xaa
+        mode[15] = 0x55
+        try writeLightingMode(mode)
+    }
+
+    private func writeLightingMode(_ mode: [UInt8]) throws {
+        try sendKeymapCommand(Self.packet(0x04, 0x18))
+        try sendKeymapCommand(Self.blockCommand(0x13, pages: 1))
+        try sendKeymapReport(mode)
+        Thread.sleep(forTimeInterval: 0.04)
+        try sendKeymapCommand(Self.packet(0x04, 0x02))
+        try sendKeymapReport(Self.packet(0x04, 0xf0))
+    }
+
+    func beginLiveLighting() throws {
+        let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: Date())
+        var clock = [UInt8](repeating: 0, count: AulaConstants.commandLength)
+        clock.replaceSubrange(0..<11, with: [
+            0, 1, 0x5a, UInt8(clamping: (date.year ?? 2000) - 2000),
+            UInt8(date.month ?? 1), UInt8(date.day ?? 1), UInt8(date.hour ?? 0),
+            UInt8(date.minute ?? 0), UInt8(date.second ?? 0), 0, UInt8((date.weekday ?? 1) - 1)
+        ])
+        clock[62] = 0xaa
+        clock[63] = 0x55
+        try sendLiveReport(Self.packet(0x04, 0x18))
+        try sendLiveReport(Self.blockCommand(0x28, pages: 1))
+        try sendLiveReport(clock)
+        try sendLiveReport(Self.packet(0x04, 0x02))
+        Thread.sleep(forTimeInterval: 0.2)
+    }
+
+    func sendLiveFrame(_ frame: [UInt8]) throws {
+        try sendLiveReport(Self.blockCommand(0x20, pages: 8))
+        for offset in stride(from: 0, to: frame.count, by: AulaConstants.commandLength) {
+            try writeFeature(Array(frame[offset..<offset + AulaConstants.commandLength]))
+            Thread.sleep(forTimeInterval: 0.003)
+        }
+        Thread.sleep(forTimeInterval: 0.006)
+        try sendLiveReport(Self.packet(0x04, 0x02))
+    }
+
+    private func sendLiveReport(_ packet: [UInt8]) throws {
+        try writeFeature(packet)
+        Thread.sleep(forTimeInterval: 0.007)
+        // Live readbacks are drained, but do not carry the configuration ACK.
+        _ = try? Self.getFeatureReport(device: commandDevice)
+    }
+
+    private static func blockCommand(_ opcode: UInt8, pages: Int) -> [UInt8] {
+        var command = packet(0x04, opcode)
+        command[8] = UInt8(pages)
+        return command
+    }
+
+    private func writeConfigurationPages(_ bytes: [UInt8]) throws {
+        for offset in stride(from: 0, to: bytes.count, by: AulaConstants.commandLength) {
+            try sendKeymapReport(Array(bytes[offset..<offset + AulaConstants.commandLength]))
+        }
+        Thread.sleep(forTimeInterval: 0.04)
+        _ = try Self.getFeatureReport(device: commandDevice)
+    }
+
     private func sendKeymapCommand(_ packet: [UInt8]) throws {
         try sendKeymapReport(packet)
         let reply = try waitForReady(after: packet)
@@ -81,9 +179,13 @@ final class AulaDevice {
     private func sendKeymapReport(_ packet: [UInt8]) throws {
         // The official driver spaces writes by at least 35 ms.
         Thread.sleep(forTimeInterval: 0.035)
+        try writeFeature(packet)
+    }
+
+    private func writeFeature(_ packet: [UInt8]) throws {
         try Self.setReport(
             device: commandDevice, type: kIOHIDReportTypeFeature, reportID: 0,
-            bytes: packet, operation: "keymap SET_REPORT"
+            bytes: packet, operation: "wired configuration SET_REPORT"
         )
     }
 

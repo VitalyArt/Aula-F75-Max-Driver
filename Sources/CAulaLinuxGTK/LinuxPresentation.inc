@@ -156,7 +156,14 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
     double colors[96][3];
     for(int i=0;i<preview_key_count;i++) {
         PreviewKey k=preview_keys[i];
-        effect_color(settings,(k.x+k.w/2)/16.,(k.y+k.h/2)/6.4,time,colors[i]);
+        if (stage->kind == 4) {
+            uint32_t color = stage->ui->key_colors[i];
+            colors[i][0] = ((color >> 16) & 255) / 255.;
+            colors[i][1] = ((color >> 8) & 255) / 255.;
+            colors[i][2] = (color & 255) / 255.;
+        } else {
+            effect_color(settings,(k.x+k.w/2)/16.,(k.y+k.h/2)/6.4,time,colors[i]);
+        }
         int sprite=0;
         while(sprite<stage->halo_count && stage->halo_widths[sprite]!=k.w) sprite++;
         if(sprite==stage->halo_count && sprite<16) {
@@ -185,7 +192,7 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
     for(int i=0;i<preview_key_count;i++) {
         PreviewKey k=preview_keys[i];
         rounded(cr,k.x+.625,k.y+.575,k.w-.15,k.h-.15,.13);
-        gboolean selected = selected_key == i;
+        gboolean selected = selected_key == i || (stage->kind == 4 && stage->ui->key_selected[i]);
         if (selected) cairo_set_source_rgb(cr,.54,.71,1);
         else cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.45);
         cairo_set_line_width(cr,selected ? .09 : .03); cairo_stroke(cr);
@@ -439,7 +446,7 @@ static void profile_delete_clicked(GtkButton *button, gpointer data) {
     (void)button; AulaLinuxUI *ui=data; if(!ui->busy && ui->selected_profile>=0) confirm_profile(ui,4,ui->selected_profile);
 }
 
-typedef struct { char *path; int fit; guint generation; GBytes *bytes; GPtrArray *frames; char error[512]; } ScreenJob;
+typedef struct { char *path; int fit; PhotoCrop crop; guint generation; GBytes *bytes; GPtrArray *frames; char error[512]; } ScreenJob;
 static void screen_job_free(gpointer data) {
     ScreenJob *job=data; g_free(job->path); g_clear_pointer(&job->bytes,g_bytes_unref);
     g_clear_pointer(&job->frames,g_ptr_array_unref); g_free(job);
@@ -459,7 +466,7 @@ static GdkPixbuf *decode_frame(const unsigned char *stream, int index) {
 static void screen_worker(GTask *task, gpointer source, gpointer data, GCancellable *cancel) {
     (void)source; (void)cancel; ScreenJob *job=data;
     unsigned char *stream=NULL; int length=0;
-    if(encode_display_image(job->path,job->fit,&stream,&length,job->error,sizeof(job->error))) {
+    if(encode_display_image(job->path,job->fit,job->crop,&stream,&length,job->error,sizeof(job->error))) {
         job->bytes=g_bytes_new_take(stream,length);
         job->frames=g_ptr_array_new_with_free_func(g_object_unref);
         for(int i=0;i<stream[0];i++) g_ptr_array_add(job->frames,decode_frame(stream,i));
@@ -521,7 +528,7 @@ static void prepare_screen(AulaLinuxUI *ui) {
     gtk_widget_set_visible(g_object_get_data(G_OBJECT(ui->frame_strip),"scroller"),FALSE); ui->current_frame=0;
     gtk_widget_queue_draw(ui->screen_stage); gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(ui->upload_progress),0);
     ScreenJob *job=g_new0(ScreenJob,1); job->path=g_strdup(ui->selected_image_path);
-    job->fit=selected_index(ui->fit_mode,0); job->generation=++ui->preview_generation;
+    job->fit=selected_index(ui->fit_mode,0); job->crop=ui->photo_crop; job->generation=++ui->preview_generation;
     GTask *task=g_task_new(ui->window,NULL,screen_ready,ui);
     g_task_set_task_data(task,job,screen_job_free); g_task_run_in_thread(task,screen_worker); g_object_unref(task);
     update_status_widgets(ui);
@@ -530,7 +537,7 @@ static void fit_changed(GtkComboBox *combo, gpointer data) { (void)combo; prepar
 static gboolean image_dropped(GtkDropTarget *target, const GValue *value, double x, double y, gpointer data) {
     (void)target; (void)x; (void)y; AulaLinuxUI *ui=data; if(ui->busy) return FALSE;
     GFile *file=g_value_get_object(value); char *path=g_file_get_path(file); if(!path) return FALSE;
-    g_free(ui->selected_image_path); ui->selected_image_path=path;
+    g_free(ui->selected_image_path); ui->selected_image_path=path; ui->photo_crop=(PhotoCrop){0};
     char *name=g_path_get_basename(path); gtk_label_set_text(GTK_LABEL(ui->selected_image_label),name); g_free(name);
     prepare_screen(ui); return TRUE;
 }
@@ -585,6 +592,8 @@ typedef struct {
     int kind, level, sleep, slot, keymap_layer; gboolean game_enabled;
     LightingState lighting; GBytes *bytes; char result[8192];
     GtkWindow *window;
+    uint32_t key_colors[96];
+    int key_color_count;
 } CommandJob;
 static void command_free(gpointer data) { CommandJob *job=data; g_clear_pointer(&job->bytes,g_bytes_unref); g_free(job); }
 static void command_worker(GTask *task, gpointer source, gpointer data, GCancellable *cancel) {
@@ -603,6 +612,7 @@ static void command_worker(GTask *task, gpointer source, gpointer data, GCancell
         case 7: aula_linux_set_game_mode(out,size,job->game_enabled,job->level,job->sleep); break;
         case 8: aula_linux_query_battery(out,size); break;
         case 9: aula_linux_apply_keymap(out,size,job->keymap_layer); break;
+        case 10: aula_linux_apply_per_key(out,size,job->key_colors,job->key_color_count,s.brightness); break;
     }
     g_task_return_boolean(task,!g_str_has_prefix(out,"Error:"));
 }
@@ -615,8 +625,9 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
     }
     gboolean success=g_task_propagate_boolean(G_TASK(result),NULL);
     ui->busy=FALSE;
-    if(success && job->kind==4) { ui->applied=job->lighting; ui->has_applied=TRUE; }
-    if(success && job->kind==3) { ui->has_applied=FALSE; }
+    if(success && job->kind==4) { ui->applied=job->lighting; ui->has_applied=TRUE; ui->per_key_brightness=0; }
+    if(success && job->kind==10) ui->per_key_brightness=job->lighting.brightness;
+    if(success && job->kind==3) { ui->has_applied=FALSE; ui->per_key_brightness=0; }
     if(success && job->kind==7) {
         ui->game_mode_enabled=job->game_enabled;
         gtk_button_set_label(GTK_BUTTON(ui->game_mode_button),L(ui->game_mode_enabled ? "Disable Game Mode" : "Enable Game Mode"));
@@ -633,25 +644,33 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
         char status[512];
         if (success) g_strlcpy(status, job->result, sizeof(status));
         else format_localized(status, sizeof(status),
-            "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect by USB-C and apply it again.",
+            "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again.",
             job->keymap_layer == 0 ? L("Base") : "Fn");
         gtk_label_set_text(GTK_LABEL(ui->keymap_status), status);
     }
     append_log(ui,job->result[0] ? job->result : L("No output."));
     for(int i=0;i<7;i++) if(ui->controls[i]) gtk_widget_set_sensitive(ui->controls[i],TRUE);
-    gtk_widget_set_sensitive(ui->language_combo,TRUE);
+    gtk_widget_set_sensitive(ui->language_combo,!ui->reactive_cancel);
     if(job->kind==1) gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(ui->upload_progress),success ? 1 : 0);
     refresh_status(ui); update_lighting_preview(ui); refresh_profiles(ui);
     g_application_release(G_APPLICATION(ui->app));
+    if (!ui->reactive_cancel && !gtk_widget_get_visible(GTK_WIDGET(ui->window))) gtk_window_destroy(ui->window);
 }
 static void start_command(AulaLinuxUI *ui, int kind) {
     if(ui->busy || ui->closed) return;
     if((kind<=3 && ui->wired_count<=0) || (kind>=4 && kind<=8 && ui->dongle_count<=0)
-        || (kind==9 && ui->keymap_device_count!=1)) return;
+        || ((kind==9 || kind==10) && !can_configure_keyboard(ui))) return;
     if(kind==1 && !ui->display_bytes) return;
+    if (ui->reactive_cancel) {
+        if (kind == 8) return;
+        if (!ui->reactive_pending_command) ui->reactive_pending_command = kind;
+        g_cancellable_cancel(ui->reactive_cancel);
+        return;
+    }
     CommandJob *job=g_new0(CommandJob,1); job->kind=kind; job->window=ui->window;
     job->lighting=current_lighting(ui); job->level=current_response_level(ui); job->sleep=current_sleep_time(ui);
     job->game_enabled=!ui->game_mode_enabled;
+    if(kind==10) { memcpy(job->key_colors,ui->key_colors,sizeof(job->key_colors)); job->key_color_count=preview_key_count; }
     if(kind==9) job->keymap_layer=selected_index(ui->keymap_layer,0);
     if(kind==1) { job->bytes=g_bytes_ref(ui->display_bytes); job->slot=gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(ui->display_slot)); }
     ui->busy=TRUE; update_status_widgets(ui);
@@ -678,7 +697,13 @@ static void confirm_reset(GtkButton *button, gpointer data) {
     g_object_ref(ui->window); gtk_alert_dialog_choose(dialog,ui->window,NULL,reset_confirmed,ui); g_object_unref(dialog);
 }
 static gboolean window_closing(GtkWindow *window, gpointer data) {
-    (void)window; AulaLinuxUI *ui=data; ui->closed=TRUE; return FALSE;
+    AulaLinuxUI *ui=data;
+    if (ui->reactive_cancel) {
+        gtk_widget_set_visible(GTK_WIDGET(window), FALSE);
+        return TRUE;
+    }
+    ui->closed=TRUE;
+    return FALSE;
 }
 static void copy_log(GtkButton *button, gpointer data) {
     (void)button; AulaLinuxUI *ui=data; GtkTextIter start,end;

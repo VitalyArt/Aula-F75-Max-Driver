@@ -45,6 +45,10 @@ data class AulaUiState(
     val selectedImageUri: Uri? = null,
     val selectedImageName: String? = null,
     val keymap: Map<KeymapLayer, Map<String, KeymapAction>> = emptyMap(),
+    val photoCrop: PhotoCrop? = null,
+    val macros: List<KeyboardMacro> = emptyList(),
+    val perKeyColors: Map<String, Int> = emptyMap(),
+    val perKeyResult: Boolean? = null,
     val keymapResult: Pair<KeymapLayer, Boolean>? = null
 ) {
     val lighting get() = LightingSettings(rgbMode, rgbBrightness, rgbSpeed, rgbDirection, rgbColorful, rgbColor)
@@ -56,10 +60,16 @@ data class AulaUiState(
     }
     val canUploadDisplay get() = !isWorking && isWiredConnected && wiredPermissionGranted && selectedImageUri != null
     val canApplyLighting get() = !isWorking && receiverPermissionGranted && isReceiverConnected
-    val canApplyKeymap get() = !isWorking && wiredPermissionGranted && endpoints.count {
+    val canConfigureByCable get() = !isWorking && wiredPermissionGranted && endpoints.count {
         it.vendorID == AulaConstants.wiredVendorID && it.productID == AulaConstants.wiredProductID &&
             it.usagePage == AulaConstants.wiredCommandUsagePage && F75MaxKeymap.matchesProduct(it.product)
     } == 1
+    val canApplyKeymap get() = canConfigureByCable || (!isWorking && receiverPermissionGranted && endpoints.count {
+        it.vendorID == AulaConstants.dongleVendorID && it.productID == AulaConstants.dongleProductID &&
+            it.usagePage == AulaConstants.wirelessRawUsagePage
+    } == 1)
+    val needsConfigurationPermission get() = !isWorking && !canApplyKeymap &&
+        ((isWiredConnected && !wiredPermissionGranted) || (isReceiverConnected && !receiverPermissionGranted))
     val hasUnsavedLighting get() = hasUnsavedLighting(lighting, lastAppliedLighting, profiles.find { it.id == selectedProfileId }?.settings)
 }
 
@@ -67,6 +77,7 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val profileStore = LightingProfileStore(appContext.getSharedPreferences("lighting", 0))
     private val keymapStore = KeymapProfileStore(appContext.getSharedPreferences("f75max-keymap", 0))
+    private val customStore = CustomConfigurationStore(appContext.getSharedPreferences("f75max-custom", 0))
     private val backend = AndroidAulaBackend(appContext)
     private val permissionController = UsbPermissionController(appContext) {
         refresh()
@@ -76,6 +87,8 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
         AulaUiState(
             profiles = profileStore.load(),
             keymap = keymapStore.load(),
+            macros = customStore.loadMacros(),
+            perKeyColors = customStore.loadColors(),
             usbPermissionGranted = permissionController.hasPermissionForAnyAulaDevice(),
             receiverPermissionGranted = permissionController.hasReceiverPermission(),
             wiredPermissionGranted = permissionController.hasWiredPermission(),
@@ -135,15 +148,61 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    internal fun requestKeymapPermission() {
+    internal fun requestConfigurationPermission() {
+        val current = state.value
+        if (!current.needsConfigurationPermission) return
+        if (current.isWiredConnected && !current.wiredPermissionGranted) {
+            val requested = permissionController.requestPermissionForFirstAulaDevice {
+                it.vendorId == AulaConstants.wiredVendorID && it.productId == AulaConstants.wiredProductID &&
+                    F75MaxKeymap.matchesProduct(it.productName)
+            }
+            if (requested) return
+        }
         permissionController.requestPermissionForFirstAulaDevice {
-            it.vendorId == AulaConstants.wiredVendorID && it.productId == AulaConstants.wiredProductID &&
-                F75MaxKeymap.matchesProduct(it.productName)
+            it.vendorId == AulaConstants.dongleVendorID && it.productId == AulaConstants.dongleProductID
         }
     }
 
     fun setSlot(value: Int) {
         _state.update { it.copy(slot = value.coerceIn(1, 255)) }
+    }
+
+    fun setPhotoCrop(uri: Uri, crop: PhotoCrop?) {
+        _state.update { if (it.selectedImageUri == uri) it.copy(photoCrop = crop) else it }
+    }
+
+    fun saveMacro(layer: KeymapLayer, key: String, macro: KeyboardMacro): Boolean {
+        if (state.value.isWorking) return false
+        val library = state.value.macros.toMutableList()
+        val index = library.indexOfFirst { it.id == macro.id }
+        if (index < 0) library.add(macro) else library[index] = macro
+        if (runCatching { CustomConfiguration.macros(library) }.isFailure) return false
+        customStore.saveMacros(library)
+        _state.update { it.copy(macros = library) }
+        setKeymapAction(layer, key, KeymapAction.Macro(macro.id))
+        return true
+    }
+
+    fun setPerKeyColors(keys: Set<String>, color: Int) {
+        val colors = state.value.perKeyColors + keys.associateWith { color }
+        customStore.saveColors(colors)
+        _state.update { it.copy(perKeyColors = colors, perKeyResult = null) }
+    }
+
+    fun applyPerKeyColors() {
+        val current = state.value
+        if (!current.canApplyKeymap) return
+        _state.update { it.copy(perKeyResult = null) }
+        runOperation("Applying per-key lighting…", onFailure = {
+            _state.update { it.copy(perKeyResult = false) }
+        }) {
+            backend.applyPerKeyColors(
+                CustomConfiguration.colors(current.perKeyColors), current.rgbBrightness,
+                useReceiver = !current.canConfigureByCable
+            )
+            _state.update { it.copy(perKeyResult = true) }
+            "Per-key lighting sent."
+        }
     }
 
     fun setFitMode(mode: ScreenFitMode) {
@@ -201,7 +260,7 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
     fun setSelectedImage(uri: Uri) {
         selectedImageUri = uri
         _state.update {
-            it.copy(selectedImageName = displayNameFor(uri), selectedImageUri = uri,
+            it.copy(selectedImageName = displayNameFor(uri), selectedImageUri = uri, photoCrop = null,
                 displayUploadError = null, progress = DisplayUploadProgress(0, 0))
         }
         log("Selected ${displayNameFor(uri)}.")
@@ -218,13 +277,14 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
         if (!state.value.canUploadDisplay) return
         val targetSlot = state.value.slot
         val targetFit = state.value.fitMode
+        val crop = state.value.photoCrop
         _state.update { it.copy(displayUploadError = null, progress = DisplayUploadProgress(0, 0)) }
         setWorking(true)
         viewModelScope.launch {
             log("Encoding ${displayNameFor(uri)}...")
             try {
                 val encoded = withContext(Dispatchers.IO) {
-                    DisplayEncoder.encodeImage(appContext, uri, targetFit)
+                    DisplayEncoder.encodeImage(appContext, uri, targetFit, crop)
                 }
                 updateProgress(DisplayUploadProgress(0, encoded.chunkCount))
                 log("Encoded ${encoded.frameCount} frame(s), ${encoded.chunkCount} chunk(s).")
@@ -332,7 +392,11 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
         runOperation("Sending keyboard layer…", onFailure = {
             _state.update { it.copy(keymapResult = layer to false) }
         }) {
-            backend.applyKeymap(F75MaxKeymap.transaction(layer, current.keymap[layer].orEmpty()))
+            val assignments = current.keymap[layer].orEmpty()
+            val macros = if (assignments.values.any { it is KeymapAction.Macro }) current.macros else null
+            val slots = current.macros.mapIndexed { index, macro -> macro.id to index }.toMap()
+            backend.applyKeymap(F75MaxKeymap.transaction(layer, assignments, slots), macros,
+                useReceiver = !current.canConfigureByCable)
             _state.update { it.copy(keymapResult = layer to true) }
             "Keymap sent. Test the changed keys."
         }

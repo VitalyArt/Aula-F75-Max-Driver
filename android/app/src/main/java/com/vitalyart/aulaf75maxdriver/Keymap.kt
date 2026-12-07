@@ -9,12 +9,15 @@ sealed interface KeymapAction {
     data class Key(val usage: Int) : KeymapAction
     data class Media(val usage: Int) : KeymapAction
 
-    fun bytes(): ByteArray = when (this) {
+    data class Macro(val id: String) : KeymapAction
+
+    fun bytes(slots: Map<String, Int> = emptyMap()): ByteArray = when (this) {
         is Key -> {
             require(usage in 0x04..0x73 || usage in 0xe0..0xe7)
             if (usage in 0xe0..0xe7) byteArrayOf(2, (1 shl (usage - 0xe0)).toByte(), 0, 0)
             else byteArrayOf(2, 0, usage.toByte(), 0)
         }
+        is Macro -> byteArrayOf(6, requireNotNull(slots[id]).toByte(), 0, 1)
         is Media -> {
             require(usage in 1..0xffff)
             byteArrayOf(3, usage.toByte(), (usage shr 8).toByte(), 0)
@@ -110,18 +113,20 @@ internal object F75MaxKeymap {
     )
 
     fun matchesProduct(name: String?) = name?.filterNot(Char::isWhitespace).equals("AulaF75Max", ignoreCase = true)
+    fun index(keyId: String): Int? = keys[keyId]?.index
     fun usage(keyId: String): Int? = keys[keyId]?.usage
 
-    fun transaction(layer: KeymapLayer, assignments: Map<String, KeymapAction>): KeymapTransaction {
+    fun transaction(layer: KeymapLayer, assignments: Map<String, KeymapAction>, slots: Map<String, Int> = emptyMap()): KeymapTransaction {
         val table = ByteArray(9 * AulaConstants.commandLength)
         assignments.forEach { (keyId, action) ->
             val key = requireNotNull(keys[keyId]) { "Unsupported F75 Max key: $keyId" }
-            action.bytes().copyInto(table, key.index * 4)
+            action.bytes(slots).copyInto(table, key.index * 4)
         }
         table[574] = 0xaa.toByte()
         table[575] = 0x55
 
         return KeymapTransaction(
+            layer = layer,
             begin = AulaWiredPackets.packet(0x04, 0x18),
             select = AulaWiredPackets.packet(0x04, layer.selector).apply { this[8] = 9 },
             pages = List(9) { page ->
@@ -135,12 +140,17 @@ internal object F75MaxKeymap {
 }
 
 internal class KeymapTransaction(
+    private val layer: KeymapLayer,
     private val begin: ByteArray,
     private val select: ByteArray,
     private val pages: List<ByteArray>,
     private val commit: ByteArray,
     private val finish: ByteArray
 ) {
+    fun wirelessReports(): List<ByteArray> = AulaWirelessReports.tableReports(
+        if (layer == KeymapLayer.BASE) 0x10 else 0x12, pages.reduce(ByteArray::plus)
+    )
+
     fun write(sendConfirmed: (ByteArray) -> Unit, send: (ByteArray) -> Unit) {
         sendConfirmed(begin)
         sendConfirmed(select)

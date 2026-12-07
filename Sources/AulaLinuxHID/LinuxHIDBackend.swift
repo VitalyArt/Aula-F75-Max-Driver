@@ -4,12 +4,10 @@ import CHIDAPI
 import Foundation
 
 public final class LinuxHIDBackend {
-    public init() {
-        hid_init()
-    }
+    private static let hidInitialized: Int32 = hid_init()
 
-    deinit {
-        hid_exit()
+    public init() {
+        _ = Self.hidInitialized
     }
 
     public func scanEndpoints() -> [HIDEndpointInfo] {
@@ -31,39 +29,192 @@ public final class LinuxHIDBackend {
             && endpoint.transport == "USB" && F75MaxKeymap.matchesProduct(endpoint.product)
     }
 
-    public func applyKeymap(_ transaction: KeymapTransaction) throws {
+    public static func isWirelessConfigurationEndpoint(_ endpoint: HIDEndpointInfo) -> Bool {
+        endpoint.vendorID == AulaConstants.dongleVendorID && endpoint.productID == AulaConstants.dongleProductID
+            && endpoint.transport == "USB" && endpoint.usagePage == AulaConstants.wirelessRawUsagePage
+    }
+
+    private func openStandardCommand() throws -> OpaquePointer {
         let endpoints = scanWiredEndpoints().filter(Self.isKeymapEndpoint)
         guard endpoints.count == 1, let endpoint = endpoints.first else {
             throw AulaError.endpointNotFound("exactly one AULA F75 Max on USB-C (0xff13)")
         }
-        let device = try open(path: endpoint.id, label: "wired keymap command")
+        return try open(path: endpoint.id, label: "wired configuration")
+    }
+
+    private func sendConfiguration(_ device: OpaquePointer, _ packet: [UInt8], delay: Double = 0.035) throws {
+        if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+        let report = [UInt8(0)] + packet
+        let written = writeFeature(device, report)
+        guard written == Int32(report.count) else {
+            throw AulaError.hidFailed("configuration SET_REPORT", written)
+        }
+    }
+
+    private func readConfiguration(_ device: OpaquePointer) throws -> [UInt8] {
+        var response = [UInt8](repeating: 0, count: AulaConstants.commandLength + 1)
+        let count = response.withUnsafeMutableBufferPointer {
+            hid_get_feature_report(device, $0.baseAddress!, $0.count)
+        }
+        guard count >= 0 else { throw AulaError.hidFailed("configuration GET_REPORT", count) }
+        return Array(response.prefix(Int(count)))
+    }
+
+    private func confirmConfiguration(_ device: OpaquePointer, _ packet: [UInt8]) throws {
+        try sendConfiguration(device, packet)
+        for _ in 0..<6 {
+            Thread.sleep(forTimeInterval: 0.05)
+            let reply = try readConfiguration(device)
+            if Self.isKeymapAcknowledgement(reply[...], for: packet) { return }
+        }
+        throw AulaError.hidFailed(String(format: "configuration acknowledgement 0x%02x", Int(packet[1])), -1)
+    }
+
+    private func configurationCommand(_ opcode: UInt8, pages: Int = 0) -> [UInt8] {
+        var packet = AulaWiredPackets.packet(0x04, opcode)
+        packet[8] = UInt8(pages)
+        return packet
+    }
+
+    private func writePages(_ device: OpaquePointer, _ table: [UInt8], delay: Double) throws {
+        for start in stride(from: 0, to: table.count, by: AulaConstants.commandLength) {
+            try sendConfiguration(device, Array(table[start..<start + AulaConstants.commandLength]), delay: delay)
+        }
+    }
+
+    public func applyKeymap(_ transaction: KeymapTransaction, macros: [KeyboardMacro]? = nil) throws {
+        let wired = scanWiredEndpoints().filter(Self.isKeymapEndpoint)
+        guard wired.count == 1, let endpoint = wired.first else {
+            let macroReports = try macros.map { try F75MaxMacros.wirelessReports(for: $0) }
+            let device = try openWirelessConfiguration()
+            defer { hid_close(device) }
+            if let macroReports {
+                try writeWirelessConfiguration(device, reports: macroReports, operation: "macros")
+            }
+            try writeWirelessConfiguration(device, reports: transaction.wirelessReports, operation: "keymap")
+            return
+        }
+        let payload = try macros.map { try F75MaxMacros.payload(for: $0) }
+        let device = try open(path: endpoint.id, label: "wired configuration")
         defer { hid_close(device) }
-
-        func send(_ packet: [UInt8]) throws {
-            Thread.sleep(forTimeInterval: 0.035)
-            // hidapi requires a leading zero for an unnumbered feature report.
-            let report = [UInt8(0)] + packet
-            let written = writeFeature(device, report)
-            guard written == Int32(report.count) else {
-                throw AulaError.hidFailed("keymap SET_REPORT (\(written)/\(report.count) bytes)", written)
-            }
+        if let payload {
+            try confirmConfiguration(device, configurationCommand(0x19))
+            try confirmConfiguration(device, configurationCommand(0x15, pages: payload.count / AulaConstants.commandLength))
+            try writePages(device, payload, delay: 0.035)
+            Thread.sleep(forTimeInterval: 0.04)
+            _ = try readConfiguration(device)
+            try confirmConfiguration(device, configurationCommand(0x02))
         }
+        try transaction.write(sendConfirmed: { try confirmConfiguration(device, $0) },
+                              send: { try sendConfiguration(device, $0) })
+    }
 
-        func confirm(_ packet: [UInt8]) throws {
-            try send(packet)
-            for _ in 0..<6 {
-                Thread.sleep(forTimeInterval: 0.05)
-                var response = [UInt8](repeating: 0, count: AulaConstants.commandLength + 1)
-                let count = response.withUnsafeMutableBufferPointer { buffer in
-                    hid_get_feature_report(device, buffer.baseAddress!, buffer.count)
+    public func applyPerKeyColors(_ colors: [Int: UInt32], brightness: Int) throws {
+        let wired = scanWiredEndpoints().filter(Self.isKeymapEndpoint)
+        guard wired.count == 1, let endpoint = wired.first else {
+            let device = try openWirelessConfiguration()
+            defer { hid_close(device) }
+            let reports = AulaWirelessReports.perKeyReports(colors: colors, brightness: brightness)
+            try writeWirelessConfiguration(device, reports: reports, operation: "per-key lighting")
+            return
+        }
+        let device = try open(path: endpoint.id, label: "wired configuration")
+        defer { hid_close(device) }
+        try restoreLighting(device, LightingSettings(mode: 0x80, brightness: brightness, speed: 0,
+                                                     direction: 0, colorful: false, red: 0, green: 0, blue: 0))
+        try confirmConfiguration(device, configurationCommand(0x18))
+        try confirmConfiguration(device, configurationCommand(0x23, pages: 9))
+        try writePages(device, F75MaxLighting.persistentTable(colors: colors), delay: 0.035)
+        Thread.sleep(forTimeInterval: 0.04)
+        _ = try readConfiguration(device)
+        try confirmConfiguration(device, configurationCommand(0x02))
+        try sendConfiguration(device, configurationCommand(0xf0))
+    }
+
+    private func openWirelessConfiguration() throws -> OpaquePointer {
+        let endpoints = scanDongleEndpoints().filter(Self.isWirelessConfigurationEndpoint)
+        guard endpoints.count == 1, let endpoint = endpoints.first else {
+            throw AulaError.endpointNotFound("one AULA 2.4G receiver (0xff60)")
+        }
+        return try open(path: endpoint.id, label: "2.4G configuration")
+    }
+
+    private func writeWirelessConfiguration(_ device: OpaquePointer, reports: [[UInt8]], operation: String) throws {
+        try AulaWirelessReports.writeConfirmed(reports, operation: operation, send: { report in
+            // HIDAPI adds a report ID byte at the start of an unnumbered report.
+            let output = [UInt8(0)] + report
+            let written = writeOutput(device, output)
+            guard written == Int32(output.count) else {
+                throw AulaError.hidFailed("2.4G \(operation) write", written)
+            }
+        }, waitFor: { header in
+            let deadline = ProcessInfo.processInfo.systemUptime + 0.3
+            var report = [UInt8](repeating: 0, count: 32)
+            while ProcessInfo.processInfo.systemUptime < deadline {
+                let remaining = max(1, Int32((deadline - ProcessInfo.processInfo.systemUptime) * 1_000))
+                let count = report.withUnsafeMutableBufferPointer {
+                    hid_read_timeout(device, $0.baseAddress!, $0.count, remaining)
                 }
-                guard count >= 0 else { throw AulaError.hidFailed("keymap GET_REPORT", count) }
-                if Self.isKeymapAcknowledgement(response.prefix(Int(count)), for: packet) { return }
+                guard count >= 0 else { throw AulaError.hidFailed("2.4G \(operation) read", count) }
+                if count == 0 { return false }
+                if count >= header.count && report.prefix(header.count).elementsEqual(header) { return true }
             }
-            throw AulaError.hidFailed(String(format: "keymap acknowledgement 0x%02x", Int(packet[1])), -1)
-        }
+            return false
+        })
+    }
 
-        try transaction.write(sendConfirmed: confirm, send: send)
+    private func restoreLighting(_ device: OpaquePointer, _ settings: LightingSettings) throws {
+        var block = [UInt8](repeating: 0, count: AulaConstants.commandLength)
+        block[0] = UInt8(clamping: settings.mode)
+        block[1] = UInt8(clamping: settings.red)
+        block[2] = UInt8(clamping: settings.green)
+        block[3] = UInt8(clamping: settings.blue)
+        block[8] = settings.colorful ? 1 : 0
+        block[9] = UInt8(clamping: settings.brightness)
+        block[10] = UInt8(clamping: settings.speed)
+        block[11] = UInt8(clamping: settings.direction)
+        block[14] = 0xaa
+        block[15] = 0x55
+        try confirmConfiguration(device, configurationCommand(0x18))
+        try confirmConfiguration(device, configurationCommand(0x13, pages: 1))
+        try sendConfiguration(device, block)
+        Thread.sleep(forTimeInterval: 0.04)
+        try confirmConfiguration(device, configurationCommand(0x02))
+        try sendConfiguration(device, configurationCommand(0xf0))
+    }
+
+    public func runReactiveLighting(restore: LightingSettings, nextFrame: () throws -> [UInt8]?) throws {
+        let device = try openStandardCommand()
+        defer { hid_close(device) }
+        func live(_ packet: [UInt8]) throws {
+            try sendConfiguration(device, packet, delay: 0)
+            Thread.sleep(forTimeInterval: 0.007)
+            _ = try? readConfiguration(device)
+        }
+        do {
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: Date())
+            var clock = [UInt8](repeating: 0, count: AulaConstants.commandLength)
+            clock.replaceSubrange(0..<11, with: [0, 1, 0x5a, UInt8(clamping: (parts.year ?? 2000) - 2000),
+                UInt8(parts.month ?? 1), UInt8(parts.day ?? 1), UInt8(parts.hour ?? 0),
+                UInt8(parts.minute ?? 0), UInt8(parts.second ?? 0), 0, UInt8((parts.weekday ?? 1) - 1)])
+            clock[62] = 0xaa
+            clock[63] = 0x55
+            try live(configurationCommand(0x18))
+            try live(configurationCommand(0x28, pages: 1))
+            try live(clock)
+            try live(configurationCommand(0x02))
+            Thread.sleep(forTimeInterval: 0.2)
+            while let frame = try nextFrame() {
+                try live(configurationCommand(0x20, pages: 8))
+                try writePages(device, frame, delay: 0.003)
+                Thread.sleep(forTimeInterval: 0.006)
+                try live(configurationCommand(0x02))
+            }
+        } catch {
+            try? restoreLighting(device, restore)
+            throw error
+        }
+        try restoreLighting(device, restore)
     }
 
     static func isKeymapAcknowledgement(_ report: ArraySlice<UInt8>, for packet: [UInt8]) -> Bool {

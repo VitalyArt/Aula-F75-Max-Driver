@@ -25,6 +25,8 @@
   <string>1</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>System audio drives the keyboard’s music lighting. Audio is not saved.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>

@@ -15,6 +15,8 @@ struct KeyboardStageView: View {
     var screenImage: CGImage? = nil
     var isAnimating: Bool = true
     var selectedKeyID: String? = nil
+    var selectedKeyIDs: Set<String> = []
+    var customColors: [String: Color]? = nil
     var canSelectKey: (KeyboardKey) -> Bool = { _ in true }
     var onSelectKey: ((KeyboardKey) -> Void)? = nil
 
@@ -76,7 +78,7 @@ struct KeyboardStageView: View {
                 } label: {
                     RoundedRectangle(cornerRadius: geometry.unit * 0.12)
                         .strokeBorder(
-                            key.id == selectedKeyID ? Color.accentColor : .clear,
+                            (key.id == selectedKeyID || selectedKeyIDs.contains(key.id)) ? Color.accentColor : .clear,
                             lineWidth: 2
                         )
                         .frame(width: frame.width, height: frame.height)
@@ -85,7 +87,7 @@ struct KeyboardStageView: View {
                 .buttonStyle(.plain)
                 .position(x: frame.midX, y: frame.midY)
                 .accessibilityLabel(key.label.isEmpty ? key.id : key.label)
-                .accessibilityAddTraits(key.id == selectedKeyID ? .isSelected : [])
+                .accessibilityAddTraits((key.id == selectedKeyID || selectedKeyIDs.contains(key.id)) ? .isSelected : [])
             }
         }
     }
@@ -118,6 +120,7 @@ struct KeyboardStageView: View {
 
     /// One colour per key id, from the effect renderer.
     private func glowColors(time: TimeInterval) -> [String: Color] {
+        if let customColors { return customColors }
         var colors: [String: Color] = [:]
         for key in layout.keys {
             let centre = CGPoint(

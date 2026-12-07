@@ -26,7 +26,7 @@ void aula_updates_read(int field,char *b,int n) {
     g_strlcpy(b,value,n);
 }
 
-static int mock_wired, mock_dongle, sent_rgb;
+static int mock_wired, mock_dongle, mock_wireless_configuration, sent_rgb;
 static int mock_keymap, written_keymap_layer = -1;
 static gboolean fail_keymap;
 static gboolean fail_rgb;
@@ -41,7 +41,27 @@ void aula_linux_upload_display(char *b,int n,const unsigned char *bytes,int leng
     aula_linux_report_upload_progress(context,1,2); g_usleep(20000); aula_linux_report_upload_progress(context,2,2);
     g_strlcpy(b,"Uploaded",n);
 }
-void aula_linux_endpoint_counts(int *w,int *d,int *k) { *w=mock_wired; *d=mock_dongle; *k=mock_keymap; }
+void aula_linux_endpoint_counts(int *w,int *d,int *k,int *raw) {
+    *w=mock_wired; *d=mock_dongle; *k=mock_keymap; *raw=mock_wireless_configuration;
+}
+int aula_linux_led_index(int key) { return key > 0 ? key : -1; }
+void aula_linux_apply_per_key(char *out,int capacity,const uint32_t *colors,int count,int brightness) {
+    (void)colors; (void)count; (void)brightness; snprintf(out,capacity,"Per-key lighting sent.");
+}
+void *aula_linux_create_music_buffer(void) { return NULL; }
+void aula_linux_append_music(void *buffer,const float *samples,int frames) {
+    (void)buffer; (void)samples; (void)frames;
+}
+void aula_linux_release_music_buffer(void *buffer) { (void)buffer; }
+void aula_linux_run_reactive(char *out,int capacity,int mode,int brightness,int speed,int direction,
+    int colorful,int color,void *pcm,int music_brightness,void *context,int (*sample)(void *,double *),
+    void (*report_signal)(void *,int)) {
+    (void)pcm; (void)music_brightness; (void)report_signal;
+    (void)mode; (void)brightness; (void)speed; (void)direction; (void)colorful; (void)color;
+    double load;
+    while (sample(context, &load) == 1) {}
+    snprintf(out,capacity,"Reactive lighting stopped.");
+}
 void aula_linux_apply_keymap(char *b,int n,int layer) {
     written_keymap_layer = layer;
     g_strlcpy(b, fail_keymap ? "Error: simulated disconnect" : "Keymap sent", n);
@@ -120,9 +140,19 @@ int main(int argc,char **argv) {
     activate(app,NULL); GtkWindow *window=gtk_application_get_active_window(app); assert(window);
     AulaLinuxUI *ui=g_object_get_data(G_OBJECT(window),"aula-ui");
     pump(150); assert(preview_key_count==80); assert(ui->profile_count==3);
+    GtkWidget *screen_note=g_object_get_data(G_OBJECT(ui->wired_detail),"requirement-note");
+    GtkWidget *effects_note=g_object_get_data(G_OBJECT(ui->dongle_detail),"requirement-note");
+    GtkWidget *lighting_notes[]={effects_note,ui->per_key_note,ui->reactive_note};
+    assert(gtk_widget_get_visible(screen_note) && gtk_widget_get_prev_sibling(screen_note)==NULL);
+    for (size_t i=0;i<G_N_ELEMENTS(lighting_notes);i++) {
+        assert(gtk_widget_get_visible(lighting_notes[i]));
+        assert(gtk_widget_get_prev_sibling(lighting_notes[i])==NULL);
+    }
     assert(!gtk_widget_get_sensitive(ui->keymap_apply));
     page_shortcuts(NULL,GDK_KEY_9,0,GDK_CONTROL_MASK,ui->navigation);
     assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack),"keymap"));
+    assert(gtk_widget_get_visible(ui->keymap_note));
+    assert(gtk_widget_get_prev_sibling(ui->keymap_note)==NULL);
     int key_index = keymap_choice(ui->keymap_key, -1);
     assert(gtk_combo_box_set_active_id(GTK_COMBO_BOX(ui->keymap_action),"104"));
     assert(aula_keymap_current(0,key_index)==104);
@@ -132,6 +162,7 @@ int main(int argc,char **argv) {
     assert(aula_keymap_current(1,key_index)==-205);
     mock_keymap=2; refresh_status(ui); assert(!gtk_widget_get_sensitive(ui->keymap_apply));
     mock_keymap=1; refresh_status(ui); assert(gtk_widget_get_sensitive(ui->keymap_apply));
+    assert(!gtk_widget_get_visible(ui->keymap_note));
     fail_keymap=TRUE; start_command(ui,9); wait_command(ui);
     assert(written_keymap_layer==1 && aula_keymap_current(1,key_index)==-205);
     assert(strstr(gtk_label_get_text(GTK_LABEL(ui->keymap_status)),"unverified"));
@@ -140,12 +171,66 @@ int main(int argc,char **argv) {
     screenshot(ui,"keymap.png");
     on_keymap_restore(NULL,ui);
     assert(aula_keymap_current(1,key_index)==0 && aula_keymap_current(0,key_index)==104);
+    uint32_t settings[]={0x04u|0x100u|(10u<<16),0x04u|(500u<<16)};
+    assert(aula_macro_save(-1,"Test macro",settings,2)==0);
+    refresh_macro_choices(ui);
+    assert(gtk_combo_box_set_active_id(GTK_COMBO_BOX(ui->keymap_action),"256"));
+    assert(aula_keymap_current(1,key_index)==256);
+    uint32_t stored[2]={0};
+    assert(aula_macro_events(0,stored,2)==2 && !memcmp(settings,stored,sizeof(stored)));
+    on_keymap_restore(NULL,ui);
+    assert(aula_keymap_current(1,key_index)==0);
+    assert(gtk_widget_get_sensitive(ui->per_key_apply));
+    ui->key_selected[1]=TRUE;
+    set_per_key(NULL,ui);
+    assert(ui->key_colors[1]==0x00ff00);
+    ui->key_colors[1]=0;
+    load_per_key(ui);
+    assert(ui->key_colors[1]==0x00ff00);
+    start_command(ui,10); wait_command(ui);
+    assert(ui->per_key_brightness>0);
+    assert(gtk_widget_get_visible(ui->music_brightness_row));
+    GtkWidget *music_brightness=gtk_widget_get_last_child(ui->music_brightness_row);
+    assert(gtk_spin_button_get_adjustment(GTK_SPIN_BUTTON(music_brightness))==
+        gtk_spin_button_get_adjustment(GTK_SPIN_BUTTON(ui->rgb_brightness)));
+    gtk_combo_box_set_active(GTK_COMBO_BOX(ui->reactive_source),1);
+    assert(!gtk_widget_get_visible(ui->music_brightness_row));
+    toggle_reactive(NULL,ui);
+    assert(ui->reactive_cancel);
+    gtk_window_close(ui->window);
+    assert(!gtk_widget_get_visible(GTK_WIDGET(ui->window)) && ui->reactive_cancel);
+    activate(app,NULL);
+    assert(gtk_widget_get_visible(GTK_WIDGET(ui->window)));
+    toggle_reactive(NULL,ui);
+    for(int i=0;ui->reactive_cancel && i<300;i++) pump(10);
+    assert(!ui->reactive_cancel);
+
     assert(!gtk_widget_get_sensitive(ui->apply_rgb_button));
     GtkFlowBoxChild *tile=gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(ui->effect_flow),19);
     g_signal_emit_by_name(gtk_flow_box_child_get_child(GTK_FLOW_BOX_CHILD(tile)),"clicked");
     assert(current_lighting(ui).mode==19 && sent_rgb==0);
     select_profile(ui,0); assert(sent_rgb==0); assert(current_lighting(ui).brightness==4);
-    mock_dongle=1; refresh_status(ui); fail_rgb=TRUE; start_command(ui,4); wait_command(ui);
+    mock_keymap=0; mock_dongle=1; refresh_status(ui);
+    assert(!gtk_widget_get_visible(effects_note));
+    assert(gtk_widget_get_visible(ui->per_key_note));
+    assert(!gtk_widget_get_sensitive(ui->keymap_apply));
+    assert(gtk_widget_get_visible(ui->keymap_note));
+    mock_wireless_configuration=1; refresh_status(ui);
+    assert(!gtk_widget_get_visible(ui->per_key_note));
+    assert(gtk_widget_get_visible(ui->reactive_note));
+    assert(gtk_widget_get_sensitive(ui->keymap_apply));
+    assert(!gtk_widget_get_visible(ui->keymap_note));
+    written_keymap_layer=-1;
+    start_command(ui,9); wait_command(ui);
+    assert(written_keymap_layer==1);
+    assert(gtk_widget_get_sensitive(ui->per_key_apply));
+    assert(!gtk_widget_get_sensitive(ui->reactive_toggle));
+    ui->per_key_brightness=0;
+    start_command(ui,10); wait_command(ui);
+    assert(ui->per_key_brightness>0);
+    mock_keymap=1; refresh_status(ui);
+    assert(!gtk_widget_get_visible(ui->reactive_note));
+    fail_rgb=TRUE; start_command(ui,4); wait_command(ui);
     assert(!ui->has_applied); fail_rgb=FALSE; start_command(ui,4); wait_command(ui);
     assert(ui->has_applied && ui->applied.brightness==4);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->rgb_brightness),1);
@@ -167,6 +252,14 @@ int main(int argc,char **argv) {
         assert(!memcmp(gdk_pixbuf_get_pixels(decoded),gdk_pixbuf_get_pixels(shown),gdk_pixbuf_get_byte_length(decoded)));
         g_object_unref(decoded);
     }
+    // Crop changes the actual upload bytes while leaving the source image alone.
+    g_autoptr(GBytes) uncut=g_bytes_ref(ui->display_bytes);
+    ui->photo_crop=(PhotoCrop){.75,.50,2};
+    prepare_screen(ui); wait_preview(ui);
+    assert(gdk_pixbuf_get_width(g_ptr_array_index(ui->display_frames,0))==128);
+    assert(!g_bytes_equal(uncut,ui->display_bytes));
+    on_clear_crop(NULL,ui); wait_preview(ui);
+    assert(g_bytes_equal(uncut,ui->display_bytes));
     // Two overlapping jobs: only the last selected file wins.
     prepare_screen(ui); g_free(ui->selected_image_path); ui->selected_image_path=g_strdup(argv[2]); prepare_screen(ui); wait_preview(ui);
     gtk_label_set_text(GTK_LABEL(ui->selected_image_label),"animated.gif");
@@ -176,6 +269,7 @@ int main(int argc,char **argv) {
     g_object_set(gtk_settings_get_default(),"gtk-enable-animations",FALSE,NULL); pump(60); assert(ui->current_frame==0);
     g_object_set(gtk_settings_get_default(),"gtk-enable-animations",TRUE,NULL);
     mock_wired=1; refresh_status(ui); gsize length; expected_upload=g_bytes_get_data(ui->display_bytes,&length); expected_length=(int)length;
+    assert(!gtk_widget_get_visible(screen_note));
     start_command(ui,1); wait_command(ui); assert(gtk_progress_bar_get_fraction(GTK_PROGRESS_BAR(ui->upload_progress))==1);
     const char *pages[]={"home","lighting","screen","performance","settings","diagnostics","log","guide"};
     for(int i=0;i<8;i++) {

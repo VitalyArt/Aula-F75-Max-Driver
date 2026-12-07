@@ -302,11 +302,9 @@
 "Apply Layer…" = "Применить слой…";
 "Apply Layer" = "Применить слой";
 "The editor shows your local profile. Applying writes the entire selected layer to the keyboard." = "Редактор показывает локальный профиль. При применении весь выбранный слой записывается в клавиатуру.";
-"Connect exactly one AULA F75 Max by USB-C." = "Подключите одну клавиатуру AULA F75 Max по USB-C.";
 "Replace the %@ layer on the keyboard?" = "Заменить слой «%@» на клавиатуре?";
 "Confirm that your keyboard matches the preview. Applying the local profile may overwrite assignments made in other apps." = "Убедитесь, что клавиатура соответствует схеме. Применение локального профиля может перезаписать назначения из других приложений.";
 "%@ keymap sent. Test the changed keys." = "Слой «%@» отправлен. Проверьте изменённые клавиши.";
-"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect by USB-C and apply it again." = "Состояние слоя «%@» на клавиатуре неизвестно. Локальный профиль сохранён. Подключите клавиатуру по USB-C и примените профиль ещё раз.";
 "Could not save the local keymap: %@" = "Не удалось сохранить локальную раскладку. %@";
 "Play / Pause" = "Воспроизведение / пауза";
 "Next track" = "Следующий трек";
@@ -314,7 +312,6 @@
 "Mute" = "Выключить звук";
 "Volume up" = "Увеличить громкость";
 "Volume down" = "Уменьшить громкость";
-"USB-C · standard ANSI layout" = "USB-C · стандартная раскладка ANSI";
 "Physical key" = "Клавиша";
 "Assigned action" = "Назначенное действие";
 
@@ -362,3 +359,46 @@
 "guide.reset_note" = "Возвращает настройки клавиатуры к заводским. Пользовательские настройки будут потеряны.";
 "guide.reset" = "Сбросить настройки клавиатуры";
 "guide.manual" = "Открыть руководство F75 Max";
+
+"20% green · 55% yellow · 90% red" = "20% — зелёный · 55% — жёлтый · 90% — красный";
+"Apply Crop" = "Применить обрезку";
+"Applying replaces the selected layer and the keyboard’s macro library with your local profile." = "Применение заменит выбранный слой и библиотеку макросов клавиатуры локальным профилем.";
+"CPU Load" = "Нагрузка CPU";
+"Choose a still photo to crop." = "Выберите статическое изображение для обрезки.";
+"Clear Crop" = "Убрать обрезку";
+"Clear Selection" = "Снять выделение";
+"Crop Photo" = "Обрезать фото";
+"Edit Macro…" = "Изменить макрос…";
+"Effects" = "Эффекты";
+"Keyboard Macro" = "Макрос клавиатуры";
+"Music" = "Музыка";
+"Name" = "Имя";
+"New Macro…" = "Новый макрос…";
+"Per Key" = "По клавишам";
+"Per-key lighting sent." = "Подсветка отправлена на клавиатуру.";
+"Pressed" = "Нажата";
+"Reactive" = "Реактивная";
+"Reactive Lighting" = "Реактивная подсветка";
+"Record" = "Записать";
+"Released" = "Отпущена";
+"Select All" = "Выбрать все";
+"Set Colour" = "Задать цвет";
+"Start" = "Запустить";
+"Stop" = "Остановить";
+"Stop Recording" = "Остановить запись";
+"Zoom" = "Масштаб";
+"ms" = "мс";
+"Record using the physical keyboard." = "Используйте физическую клавиатуру для записи.";
+"Check the macro name and keyboard capacity." = "Проверьте имя макроса и доступное место на клавиатуре.";
+"Reactive lighting is running." = "Реактивная подсветка запущена.";
+"Reactive lighting stopped." = "Реактивная подсветка остановлена.";
+"System audio is unavailable. Check PulseAudio or PipeWire." = "Системный звук недоступен. Проверьте PulseAudio или PipeWire.";
+"The reactive lighting source is unavailable." = "Источник данных для реактивной подсветки недоступен.";
+"Quit" = "Выйти";
+
+"Brightness Limit" = "Предел яркости";
+"Waiting for system audio…" = "Ожидание звука…";
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Подключите клавиатуру по USB-C или через приёмник 2.4G.";
+"Standard ANSI layout" = "Стандартная раскладка ANSI";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Подключите одну AULA F75 Max по USB-C или через её приёмник 2.4G.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Состояние слоя «%@» на клавиатуре неизвестно. Локальный профиль сохранён. Переподключите клавиатуру и примените профиль ещё раз.";

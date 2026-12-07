@@ -5,6 +5,7 @@ import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.os.SystemClock
 import java.util.Date
 import kotlin.math.min
 
@@ -250,7 +251,105 @@ class AndroidAulaBackend(private val context: Context) {
     }
 
     @Synchronized
-    internal fun applyKeymap(transaction: KeymapTransaction) {
+    internal fun applyKeymap(transaction: KeymapTransaction, macros: List<KeyboardMacro>?, useReceiver: Boolean) {
+        if (useReceiver) {
+            val reports = macros?.let(CustomConfiguration::wirelessMacros)
+            openWirelessConfiguration().use { session ->
+                if (reports != null) writeWirelessConfiguration(session, reports, "macros")
+                writeWirelessConfiguration(session, transaction.wirelessReports(), "keymap")
+            }
+            return
+        }
+        val payload = macros?.let(CustomConfiguration::macros)
+        withWiredConfiguration { send, confirm, bulk ->
+            if (payload != null) {
+                confirm(configurationCommand(0x19))
+                confirm(configurationCommand(0x15, payload.size / AulaConstants.commandLength))
+                bulk(payload)
+                confirm(configurationCommand(0x02))
+            }
+            transaction.write(confirm, send)
+        }
+    }
+
+    @Synchronized
+    internal fun applyPerKeyColors(table: ByteArray, brightness: Int, useReceiver: Boolean) {
+        if (useReceiver) {
+            openWirelessConfiguration().use { session ->
+                writeWirelessConfiguration(session, AulaWirelessReports.perKeyReports(table, brightness), "per-key lighting")
+            }
+            return
+        }
+        withWiredConfiguration { send, confirm, bulk ->
+            val mode = ByteArray(AulaConstants.commandLength).apply {
+                this[0] = 0x80.toByte()
+                this[9] = brightness.toByte()
+                this[14] = 0xaa.toByte()
+                this[15] = 0x55
+            }
+            confirm(configurationCommand(0x18))
+            confirm(configurationCommand(0x13, 1))
+            send(mode)
+            Thread.sleep(40)
+            confirm(configurationCommand(0x02))
+            send(configurationCommand(0xf0))
+            confirm(configurationCommand(0x18))
+            confirm(configurationCommand(0x23, table.size / AulaConstants.commandLength))
+            bulk(table)
+            confirm(configurationCommand(0x02))
+            send(configurationCommand(0xf0))
+        }
+    }
+
+    private fun openWirelessConfiguration(): UsbHidSession {
+        if (usbManager.deviceList.values.count {
+            it.vendorId == AulaConstants.dongleVendorID && it.productId == AulaConstants.dongleProductID
+        } != 1) {
+            throw AulaError.EndpointNotFound("one AULA 2.4G receiver")
+        }
+        return openDongleSession()
+    }
+
+    private fun writeWirelessConfiguration(session: UsbHidSession, reports: List<ByteArray>, operation: String) {
+        val wake = AulaWirelessReports.batteryQuery(includeReportID = false, length = 32)
+        sendOutputReport(session, wake, "2.4G battery query")
+        waitForWirelessAcknowledgement(session, wake)
+        for ((index, report) in reports.withIndex()) {
+            var confirmed = false
+            for (attempt in 1..4) {
+                sendOutputReport(session, report, "2.4G $operation")
+                if (waitForWirelessAcknowledgement(session, report)) {
+                    confirmed = true
+                    break
+                }
+            }
+            if (!confirmed) {
+                throw AulaError.HidFailed("2.4G $operation acknowledgement (report ${index + 1})", -1)
+            }
+            Thread.sleep(35)
+        }
+    }
+
+    private fun waitForWirelessAcknowledgement(session: UsbHidSession, sent: ByteArray): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + 300
+        while (true) {
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0) return false
+            val reply = session.readInputReport(32, remaining.toInt()) ?: return false
+            if (reply.size >= 3 && (0 until 3).all { reply[it] == sent[it] }) return true
+        }
+    }
+
+    private fun configurationCommand(opcode: Int, pages: Int = 0): ByteArray =
+        AulaWiredPackets.packet(0x04, opcode).apply { this[8] = pages.toByte() }
+
+    private fun withWiredConfiguration(
+        write: (send: (ByteArray) -> Unit, confirm: (ByteArray) -> Unit, bulk: (ByteArray) -> Unit) -> Unit
+    ) {
+        require(scanEndpoints().count {
+            it.vendorID == AulaConstants.wiredVendorID && it.productID == AulaConstants.wiredProductID &&
+                it.usagePage == AulaConstants.wiredCommandUsagePage && F75MaxKeymap.matchesProduct(it.product)
+        } == 1) { "Connect exactly one AULA F75 Max by USB-C." }
         UsbHidSession.open(
             context = context,
             vendorId = AulaConstants.wiredVendorID,
@@ -279,7 +378,16 @@ class AndroidAulaBackend(private val context: Context) {
                 throw AulaError.HidFailed("keymap acknowledgement 0x%02x".format(packet[1]), -1)
             }
 
-            transaction.write(::confirm, ::send)
+            fun bulk(payload: ByteArray) {
+                val size = AulaConstants.commandLength
+                for (offset in payload.indices step size) {
+                    send(payload.copyOfRange(offset, offset + size))
+                }
+                Thread.sleep(40)
+                session.readFeatureReport(size, 100) ?: throw AulaError.HidFailed("configuration GET_REPORT", -1)
+            }
+
+            write(::send, ::confirm, ::bulk)
         }
     }
 

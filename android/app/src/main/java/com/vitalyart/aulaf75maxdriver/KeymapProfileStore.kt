@@ -6,10 +6,13 @@ internal class KeymapProfileStore(private val preferences: SharedPreferences) {
     fun load(): Map<KeymapLayer, Map<String, KeymapAction>> =
         KeymapLayer.entries.associateWith { layer ->
             preferences.getStringSet(layer.name, emptySet()).orEmpty().mapNotNull { entry ->
-                val value = entry.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
+                val token = entry.substringBefore(':')
+                val value = token.toIntOrNull()
                 val id = entry.substringAfter(':', "")
                 if (F75MaxKeymap.usage(id) == null) return@mapNotNull null
                 val action = when {
+                    token.startsWith("macro-") -> KeymapAction.Macro(token.removePrefix("macro-"))
+                    value == null -> return@mapNotNull null
                     value in 0x04..0x73 || value in 0xe0..0xe7 -> KeymapAction.Key(value)
                     value in -0xffff..-1 -> KeymapAction.Media(-value)
                     else -> return@mapNotNull null
@@ -23,6 +26,7 @@ internal class KeymapProfileStore(private val preferences: SharedPreferences) {
             val value = when (action) {
                 is KeymapAction.Key -> action.usage
                 is KeymapAction.Media -> -action.usage
+                is KeymapAction.Macro -> "macro-${action.id}"
             }
             "$value:$id"
         }

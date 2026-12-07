@@ -363,3 +363,8 @@
 "guide.reset_note" = "将键盘恢复为出厂设置。自定义设置将丢失。";
 "guide.reset" = "重置键盘设置";
 "guide.manual" = "打开 F75 Max 说明书";
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "请通过 USB-C 或 2.4G 接收器连接键盘。";
+"Could not apply per-key lighting. Reconnect the keyboard and try again." = "无法应用单键灯光。请重新连接键盘后重试。";
+"Standard ANSI layout" = "标准 ANSI 布局";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "请通过 USB-C 或其 2.4G 接收器连接一台 AULA F75 Max。";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "尚未验证键盘上的 %@ 层。本地配置已保存。请重新连接键盘后再次应用。";

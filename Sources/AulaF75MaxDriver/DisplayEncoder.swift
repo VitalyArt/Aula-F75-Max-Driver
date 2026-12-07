@@ -27,7 +27,7 @@ struct EncodedDisplayStream {
 }
 
 enum DisplayEncoder {
-    static func encodeImage(at url: URL, fitMode: ScreenFitMode) throws -> EncodedDisplayStream {
+    static func encodeImage(at url: URL, fitMode: ScreenFitMode, crop: PhotoCrop? = nil) throws -> EncodedDisplayStream {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             throw AulaError.imageLoadFailed(url.lastPathComponent)
         }
@@ -53,8 +53,19 @@ enum DisplayEncoder {
             count: AulaConstants.displayHeight * canvasBytesPerRow
         )
 
+        let croppedPhoto: CGImage?
+        if let crop {
+            guard let photo = orientedPhoto(from: source),
+                  let image = photo.cropping(to: crop.rect(width: photo.width, height: photo.height)) else {
+                throw AulaError.imageLoadFailed(url.lastPathComponent)
+            }
+            croppedPhoto = image
+        } else {
+            croppedPhoto = nil
+        }
+
         for frameIndex in 0..<frameCount {
-            guard let image = CGImageSourceCreateImageAtIndex(source, frameIndex, nil) else {
+            guard let image = croppedPhoto ?? CGImageSourceCreateImageAtIndex(source, frameIndex, nil) else {
                 throw AulaError.imageLoadFailed("frame \(frameIndex + 1)")
             }
 
@@ -80,7 +91,7 @@ enum DisplayEncoder {
                 }
 
                 context.setBlendMode(.normal)
-                context.draw(image, in: drawRect(for: image, fitMode: fitMode))
+                context.draw(image, in: drawRect(for: image, fitMode: crop == nil ? fitMode : .stretch))
             }
 
             let streamOffset = AulaConstants.headerLength + frameIndex * AulaConstants.frameBytes
@@ -88,6 +99,23 @@ enum DisplayEncoder {
         }
 
         return EncodedDisplayStream(data: stream, frameCount: frameCount, chunkCount: chunkCount)
+    }
+
+    static func orientedPhoto(at url: URL, maximumSize: Int? = nil) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return orientedPhoto(from: source, maximumSize: maximumSize)
+    }
+
+    private static func orientedPhoto(from source: CGImageSource, maximumSize: Int? = nil) -> CGImage? {
+        guard CGImageSourceGetCount(source) == 1,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maximumSize ?? max(width, height)
+        ] as CFDictionary)
     }
 
     private static func delayByte(source: CGImageSource, index: Int) -> UInt8 {

@@ -21,8 +21,13 @@ static void update_keymap_controls(AulaLinuxUI *ui) {
     gtk_widget_set_sensitive(ui->keymap_key, editable);
     gtk_widget_set_sensitive(ui->keymap_action, editable);
     gtk_widget_set_sensitive(ui->keymap_restore, editable && keymap_choice(ui->keymap_action, -1) != 0);
-    gtk_widget_set_sensitive(ui->keymap_apply, editable && ui->keymap_device_count == 1);
-    gtk_widget_set_visible(ui->keymap_note, ui->keymap_device_count != 1);
+    if (ui->macro_new) {
+        gtk_widget_set_sensitive(ui->macro_new, editable);
+        gtk_widget_set_visible(ui->macro_edit, keymap_choice(ui->keymap_action, -1) >= 256);
+        gtk_widget_set_sensitive(ui->macro_edit, editable);
+    }
+    gtk_widget_set_sensitive(ui->keymap_apply, editable && can_configure_keyboard(ui));
+    gtk_widget_set_visible(ui->keymap_note, !can_configure_keyboard(ui));
 }
 
 static void refresh_keymap_selection(GtkComboBox *combo, gpointer data) {
@@ -85,7 +90,7 @@ static void keymap_confirmed(GObject *object, GAsyncResult *result, gpointer dat
     AulaLinuxUI *ui = data;
     GError *error = NULL;
     int answer = gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(object), result, &error);
-    if (answer == 1 && !ui->closed && !ui->busy && ui->keymap_device_count == 1) {
+    if (answer == 1 && !ui->closed && !ui->busy && can_configure_keyboard(ui)) {
         gtk_label_set_text(GTK_LABEL(ui->keymap_status), "");
         start_command(ui, 9);
     }
@@ -100,7 +105,12 @@ static void confirm_keymap(GtkButton *button, gpointer data) {
     format_localized(title, sizeof(title), "Replace the %@ layer on the keyboard?",
         selected_index(ui->keymap_layer, 0) == 0 ? L("Base") : "Fn");
     GtkAlertDialog *dialog = gtk_alert_dialog_new("%s", title);
-    gtk_alert_dialog_set_detail(dialog, L("Confirm that your keyboard matches the preview. Applying the local profile may overwrite assignments made in other apps."));
+    int layer = selected_index(ui->keymap_layer, 0);
+    gboolean has_macros = FALSE;
+    for (int key = 0; key < preview_key_count; key++) has_macros |= aula_keymap_current(layer, key) >= 256;
+    gtk_alert_dialog_set_detail(dialog, L(has_macros ?
+        "Applying replaces the selected layer and the keyboard’s macro library with your local profile." :
+        "Confirm that your keyboard matches the preview. Applying the local profile may overwrite assignments made in other apps."));
     const char *buttons[] = {L("Cancel"), L("Apply Layer"), NULL};
     gtk_alert_dialog_set_buttons(dialog, buttons);
     gtk_alert_dialog_set_cancel_button(dialog, 0);
@@ -110,8 +120,12 @@ static void confirm_keymap(GtkButton *button, gpointer data) {
     g_object_unref(dialog);
 }
 
+#include "LinuxMacroEditor.inc"
+
 static void create_keymap(GtkWidget *page, AulaLinuxUI *ui) {
-    gtk_box_append(GTK_BOX(page), label_new("USB-C · standard ANSI layout", "muted"));
+    ui->keymap_note = label_new("Connect one AULA F75 Max by USB-C or through its 2.4G receiver.", "warning-box");
+    gtk_box_append(GTK_BOX(page), ui->keymap_note);
+    gtk_box_append(GTK_BOX(page), label_new("Standard ANSI layout", "muted"));
     const char *layers[] = {"Base", "Fn"};
     ui->keymap_layer = make_combo(layers, G_N_ELEMENTS(layers), 0);
     gtk_box_append(GTK_BOX(page), setting_row("Layer", ui->keymap_layer));
@@ -146,11 +160,19 @@ static void create_keymap(GtkWidget *page, AulaLinuxUI *ui) {
     append_keymap_choice(ui->keymap_action, -0xe2, L("Mute"));
     append_keymap_choice(ui->keymap_action, -0xe9, L("Volume up"));
     append_keymap_choice(ui->keymap_action, -0xea, L("Volume down"));
+    ui->ordinary_actions = gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(ui->keymap_action)), NULL);
+    refresh_macro_choices(ui);
     gtk_combo_box_set_active(GTK_COMBO_BOX(ui->keymap_key), 0);
     gtk_box_append(GTK_BOX(page), setting_row("Physical key", ui->keymap_key));
     gtk_box_append(GTK_BOX(page), setting_row("Assigned action", ui->keymap_action));
 
     GtkWidget *buttons = hbox_new(12);
+    ui->macro_new = make_button("New Macro…", "list-add-symbolic");
+    ui->macro_edit = make_button("Edit Macro…", "document-edit-symbolic");
+    gtk_box_append(GTK_BOX(buttons), ui->macro_new);
+    gtk_box_append(GTK_BOX(buttons), ui->macro_edit);
+    g_signal_connect(ui->macro_new, "clicked", G_CALLBACK(macro_editor_open), ui);
+    g_signal_connect(ui->macro_edit, "clicked", G_CALLBACK(macro_editor_open), ui);
     ui->keymap_restore = make_button("Restore Factory Action", "edit-undo-symbolic");
     ui->keymap_apply = make_button("Apply Layer…", "emblem-ok-symbolic");
     add_class(ui->keymap_apply, "suggested-action");
@@ -159,9 +181,7 @@ static void create_keymap(GtkWidget *page, AulaLinuxUI *ui) {
     gtk_box_append(GTK_BOX(page), buttons);
     gtk_box_append(GTK_BOX(page), label_new(
         "The editor shows your local profile. Applying writes the entire selected layer to the keyboard.", "muted"));
-    ui->keymap_note = label_new("Connect exactly one AULA F75 Max by USB-C.", "warning-box");
     ui->keymap_status = label_new("", NULL);
-    gtk_box_append(GTK_BOX(page), ui->keymap_note);
     gtk_box_append(GTK_BOX(page), ui->keymap_status);
 
     g_signal_connect(ui->keymap_key, "changed", G_CALLBACK(refresh_keymap_selection), ui);

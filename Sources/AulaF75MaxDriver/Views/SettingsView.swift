@@ -7,12 +7,15 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView {
-            ResponsiveColumns {
-                VStack(spacing: 16) {
-                    generalCard
-                    UpdatesCard()
+            VStack(alignment: .leading, spacing: 16) {
+                DeviceRequirementNote(.usbCable)
+                ResponsiveColumns {
+                    VStack(spacing: 16) {
+                        generalCard
+                        UpdatesCard()
+                    }
+                    dangerCard
                 }
-                dangerCard
             }
             .pageColumn()
         }
@@ -52,7 +55,6 @@ struct SettingsView: View {
     private var dangerCard: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
-                DeviceRequirementNote(.usbCable)
                 CardFootnote(L10n.text("Clears uploaded screen images and resets keyboard settings changed by this app."))
                 HStack {
                     Spacer()

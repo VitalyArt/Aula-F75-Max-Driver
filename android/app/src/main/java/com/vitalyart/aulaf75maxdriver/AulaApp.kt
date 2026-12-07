@@ -31,6 +31,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.Home
@@ -196,7 +197,7 @@ fun AulaApp(viewModel: AulaViewModel = viewModel()) {
                             )
                             AulaDestination.LIGHTING -> ControlScreen(state, viewModel)
                             AulaDestination.DISPLAY -> DisplayScreen(state, viewModel::setSlot, viewModel::setFitMode,
-                                { filePicker.launch("image/*") }, viewModel::uploadSelectedImage, viewModel::requestUsbPermission)
+                                { filePicker.launch("image/*") }, viewModel::uploadSelectedImage, viewModel::requestUsbPermission, viewModel::setPhotoCrop)
                             AulaDestination.DEVICE -> DeviceScreen(state, viewModel, updates, viewModel::queryBattery,
                                 viewModel::syncTime, { showResetDialog = true })
                             AulaDestination.KEYMAP -> KeymapScreen(state, viewModel)
@@ -379,6 +380,25 @@ internal fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable ()
 }
 
 @Composable
+internal fun DeviceRequirementNote(@StringRes message: Int) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
+        color = ConnectionWarning.copy(alpha = 0.15f),
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Warning, contentDescription = null, tint = ConnectionWarning)
+            Text(stringResource(message), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 internal fun WorkspaceColumns(
     preview: @Composable () -> Unit,
     controls: @Composable () -> Unit
@@ -400,23 +420,32 @@ internal fun WorkspaceColumns(
 
 @Composable
 private fun ControlScreen(state: AulaUiState, viewModel: AulaViewModel) {
+    var perKey by remember { mutableStateOf(false) }
     ScreenColumn {
-        WorkspaceColumns(
-            preview = {
-                StagePanel {
-                    val pending = state.lighting != state.lastAppliedLighting
-                    Text(
-                        stringResource(if (pending) R.string.preview_pending else R.string.preview_approximation),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (pending) ConnectionWarning else StageSecondary
-                    )
-                    KeyboardStage(state.lighting)
-                    EffectStrip(state, viewModel::setRgbMode)
-                }
-            },
-            controls = { LightingCard(state, viewModel) }
-        )
-        ProfilesPanel(state, viewModel)
+        AulaChoices(listOf(false, true), perKey, { perKey = it }, label = {
+            stringResource(if (it) R.string.custom_per_key else R.string.custom_effects)
+        })
+        if (perKey) {
+            PerKeyLighting(state, viewModel)
+        } else {
+            if (!state.isReceiverConnected) DeviceRequirementNote(R.string.receiver_required)
+            WorkspaceColumns(
+                preview = {
+                    StagePanel {
+                        val pending = state.lighting != state.lastAppliedLighting
+                        Text(
+                            stringResource(if (pending) R.string.preview_pending else R.string.preview_approximation),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (pending) ConnectionWarning else StageSecondary
+                        )
+                        KeyboardStage(state.lighting)
+                        EffectStrip(state, viewModel::setRgbMode)
+                    }
+                },
+                controls = { LightingCard(state, viewModel) }
+            )
+            ProfilesPanel(state, viewModel)
+        }
     }
 }
 
@@ -424,12 +453,12 @@ private fun ControlScreen(state: AulaUiState, viewModel: AulaViewModel) {
 private fun LightingCard(state: AulaUiState, viewModel: AulaViewModel) {
     SectionCard {
         when {
-            !state.isReceiverConnected -> Text(stringResource(R.string.receiver_required), color = ConnectionWarning)
-            !state.receiverPermissionGranted -> {
+            state.isReceiverConnected && !state.receiverPermissionGranted -> {
                 Text(stringResource(R.string.receiver_access_required), color = MaterialTheme.colorScheme.primary)
                 AulaButton(stringResource(R.string.grant_access), viewModel::requestUsbPermission, enabled = !state.isWorking)
             }
-            state.isWorking -> Text(stringResource(R.string.working), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            state.isReceiverConnected && state.isWorking ->
+                Text(stringResource(R.string.working), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LevelSlider(R.string.brightness, state.rgbBrightness, viewModel::setRgbBrightness)
         LevelSlider(R.string.speed, state.rgbSpeed, viewModel::setRgbSpeed)
@@ -485,7 +514,7 @@ private fun DirectionSelector(selected: Int, onSelected: (Int) -> Unit) {
 }
 
 @Composable
-private fun ColorPalette(selected: Int, enabled: Boolean, onSelected: (Int) -> Unit) {
+internal fun ColorPalette(selected: Int, enabled: Boolean, onSelected: (Int) -> Unit) {
     val colors = listOf(0xFF3366FF.toInt(), 0xFF00BFA5.toInt(), 0xFF6ECB63.toInt(), 0xFFFFC857.toInt(), 0xFFFF7043.toInt(), 0xFFE85D9E.toInt(), 0xFFB388FF.toInt(), 0xFFF5F5F5.toInt())
     Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.inline)) {
         Text(stringResource(R.string.fixed_color), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -557,19 +586,31 @@ private fun ChoiceSection(
 }
 
 @Composable
-private fun DisplayScreen(state: AulaUiState, onSlotChanged: (Int) -> Unit, onFitModeChanged: (ScreenFitMode) -> Unit, onPickFile: () -> Unit, onUpload: () -> Unit, onRequestPermission: () -> Unit) {
+private fun DisplayScreen(state: AulaUiState, onSlotChanged: (Int) -> Unit, onFitModeChanged: (ScreenFitMode) -> Unit, onPickFile: () -> Unit, onUpload: () -> Unit, onRequestPermission: () -> Unit, onCrop: (android.net.Uri, PhotoCrop?) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, state.selectedImageUri, state.fitMode) {
+    val uri = state.selectedImageUri
+    var editingCrop by remember(uri) { mutableStateOf(false) }
+    val canCrop = uri != null && context.contentResolver.getType(uri) != "image/gif" &&
+        !state.selectedImageName.orEmpty().endsWith(".gif", ignoreCase = true)
+    if (editingCrop && uri != null) {
+        PhotoCropEditor(uri, state.photoCrop, { editingCrop = false }) { onCrop(uri, it) }
+    }
+    val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, state.selectedImageUri, state.fitMode, state.photoCrop) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             state.selectedImageUri?.let { uri -> runCatching {
-                DisplayEncoder.previewImage(context, uri, state.fitMode)
+                DisplayEncoder.previewImage(context, uri, state.fitMode, state.photoCrop)
             }.getOrNull() }
         }
     }
     ScreenColumn {
+        if (!state.isWiredConnected) DeviceRequirementNote(R.string.wired_required)
         WorkspaceColumns(
             preview = { DisplayPreview(bitmap) },
-            controls = { DisplayControls(state, onSlotChanged, onFitModeChanged, onPickFile, onUpload, onRequestPermission) }
+            controls = {
+                DisplayControls(state, onSlotChanged, onFitModeChanged, onPickFile, onUpload, onRequestPermission,
+                    if (canCrop) ({ editingCrop = true }) else null,
+                    if (uri != null && state.photoCrop != null) ({ onCrop(uri, null) }) else null)
+            }
         )
     }
 }
@@ -607,16 +648,14 @@ private fun DisplayPreview(bitmap: android.graphics.Bitmap?) {
 @Composable
 private fun DisplayControls(
     state: AulaUiState, onSlotChanged: (Int) -> Unit, onFitModeChanged: (ScreenFitMode) -> Unit,
-    onPickFile: () -> Unit, onUpload: () -> Unit, onRequestPermission: () -> Unit
+    onPickFile: () -> Unit, onUpload: () -> Unit, onRequestPermission: () -> Unit,
+    onEditCrop: (() -> Unit)?, onClearCrop: (() -> Unit)?
 ) {
     SectionCard {
         SectionTitle(R.string.display_upload, R.string.display_description)
-        when {
-            !state.isWiredConnected -> Text(stringResource(R.string.wired_required), color = MaterialTheme.colorScheme.primary)
-            !state.wiredPermissionGranted -> {
-                Text(stringResource(R.string.wired_access_required), color = MaterialTheme.colorScheme.primary)
-                AulaButton(stringResource(R.string.grant_access), onRequestPermission, enabled = !state.isWorking)
-            }
+        if (state.isWiredConnected && !state.wiredPermissionGranted) {
+            Text(stringResource(R.string.wired_access_required), color = MaterialTheme.colorScheme.primary)
+            AulaButton(stringResource(R.string.grant_access), onRequestPermission, enabled = !state.isWorking)
         }
         Surface(
             onClick = onPickFile,
@@ -641,6 +680,14 @@ private fun DisplayControls(
                 }
             }
         }
+        if (onEditCrop != null) {
+            Row {
+                TextButton(onClick = onEditCrop, enabled = !state.isWorking) { Text(stringResource(R.string.custom_crop)) }
+                if (onClearCrop != null) TextButton(onClick = onClearCrop, enabled = !state.isWorking) {
+                    Text(stringResource(R.string.custom_reset_crop))
+                }
+            }
+        }
         NumberField(R.string.slot, state.slot, onSlotChanged, 1..255, Modifier.fillMaxWidth())
         Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact)) {
             Text(stringResource(R.string.fit_mode), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -648,7 +695,7 @@ private fun DisplayControls(
                 options = ScreenFitMode.entries,
                 selected = state.fitMode,
                 onSelect = onFitModeChanged,
-                label = { fitModeLabel(it) }
+                label = { fitModeLabel(it) }, enabled = state.photoCrop == null
             )
         }
         if (state.progress.totalChunks > 0 && state.displayUploadError == null) {

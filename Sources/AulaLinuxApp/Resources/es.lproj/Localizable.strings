@@ -338,3 +338,7 @@
 "guide.reset_note" = "Restaura los ajustes de fábrica del teclado. Se perderán tus ajustes personalizados.";
 "guide.reset" = "Restablecer ajustes del teclado";
 "guide.manual" = "Abrir manual de F75 Max";
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Conecta el teclado por USB-C o mediante el receptor de 2,4 GHz.";
+"Standard ANSI layout" = "Distribución ANSI estándar";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Conecta un teclado AULA F75 Max por USB-C o mediante su receptor de 2,4 GHz.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "El estado de la capa %@ en el teclado no se ha verificado. El perfil local está guardado. Vuelve a conectar el teclado y aplícalo de nuevo.";

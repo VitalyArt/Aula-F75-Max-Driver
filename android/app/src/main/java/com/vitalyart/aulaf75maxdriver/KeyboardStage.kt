@@ -105,6 +105,8 @@ fun KeyboardStage(
     settings: LightingSettings,
     modifier: Modifier = Modifier,
     selectedKeyId: String? = null,
+    selectedKeys: Set<String> = emptySet(),
+    customColors: Map<String, Int>? = null,
     onSelectKey: ((KeyboardKey) -> Unit)? = null
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -154,15 +156,16 @@ fun KeyboardStage(
         c.drawRoundRect(RectF(0f,0f,size.width,size.height),u*0.45f,u*0.45f,p);p.shader=null
         p.color=grey(0.035f);c.drawRoundRect(RectF(u*0.22f,u*0.22f,size.width-u*0.22f,size.height-u*0.22f),u*0.28f,u*0.28f,p)
         KeyboardLayout.keys.forEach {key ->
-            val color=LightingEffectRenderer.color(settings,(key.x+key.width/2)/16.0,(key.y+0.5)/6.4,time).argb()
+            val color = customColors?.let { 0xff000000.toInt() or (it[key.id] ?: 0) }
+                ?: LightingEffectRenderer.color(settings,(key.x+key.width/2)/16.0,(key.y+0.5)/6.4,time).argb()
             p.colorFilter=android.graphics.PorterDuffColorFilter(color,android.graphics.PorterDuff.Mode.SRC_IN)
             val r=a.rect(key.x-0.45f,key.y-0.45f,key.width+0.9f,1.9f)
             c.drawBitmap(a.glows.getValue(key.width),null,r,p)
         }
         p.colorFilter=null;c.drawBitmap(a.caps,0f,0f,p)
         KeyboardLayout.keys.forEach {key ->
-            val selected = key.id == selectedKeyId
-            p.color=if (selected) selectedKeyColor else LightingEffectRenderer.color(settings,(key.x+key.width/2)/16.0,(key.y+0.5)/6.4,time).argb()
+            val selected = key.id == selectedKeyId || key.id in selectedKeys
+            p.color=if (selected) selectedKeyColor else customColors?.let { 0xff000000.toInt() or (it[key.id] ?: 0) } ?: LightingEffectRenderer.color(settings,(key.x+key.width/2)/16.0,(key.y+0.5)/6.4,time).argb()
             p.alpha=if (selected) 255 else 115
             p.style=Paint.Style.STROKE
             p.strokeWidth=if (selected) max(1.5f,u*0.09f) else max(0.5f,u*0.03f)

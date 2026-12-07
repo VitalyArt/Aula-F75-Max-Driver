@@ -84,6 +84,10 @@ Desktop screen previews show encoded RGB565 frames, GIF timing, thumbnails, and 
 
 macOS and Linux bundle English, Russian, Spanish, Uzbek, Kazakh, Portuguese, and Simplified Chinese. Their language selection uses UserDefaults key `app.language.code`. Android bundles English and Russian, stores its choice in SharedPreferences, and falls back to English for unsupported system locales.
 
+### Hardware validation for custom features
+
+The macro and lighting editors run offline. To test writing these settings, launch the app and connect exactly one standard ANSI F75 Max over USB-C. Applying a layer with macro assignments replaces the keyboard’s macro library with the local library. To validate lighting restoration, apply the desired ordinary effect or per-key colors before starting a reactive mode. In a fresh session the current ordinary effect settings serve as the restore target. Music lighting uses the macOS System Audio Recording permission on 14.2 or later, or the default output monitor from PulseAudio or PipeWire on Linux. Android uses its existing USB Host permission for writes.
+
 ## Device protocol
 
 | Endpoint | Vendor / product | Usage page |

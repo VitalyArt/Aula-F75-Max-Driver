@@ -2,6 +2,7 @@
 
 #include <gtk/gtk.h>
 #include <gio/gio.h>
+#include <pulse/pulseaudio.h>
 #include <stdint.h>
 #include <limits.h>
 #include <math.h>
@@ -20,7 +21,15 @@ extern void aula_linux_query_battery(char *buffer, int capacity);
 extern void aula_linux_sync_time(char *buffer, int capacity);
 extern void aula_linux_factory_reset(char *buffer, int capacity);
 extern void aula_linux_upload_display(char *buffer, int capacity, const unsigned char *bytes, int length, int slot, void *context);
-extern void aula_linux_endpoint_counts(int *wired, int *dongle, int *keymap);
+extern void aula_linux_endpoint_counts(int *wired, int *dongle, int *keymap, int *wireless_configuration);
+extern int aula_linux_led_index(int key);
+extern void aula_linux_apply_per_key(char *out, int capacity, const uint32_t *colors, int count, int brightness);
+extern void *aula_linux_create_music_buffer(void);
+extern void aula_linux_append_music(void *buffer, const float *samples, int frames);
+extern void aula_linux_release_music_buffer(void *buffer);
+extern void aula_linux_run_reactive(char *out, int capacity, int mode, int brightness, int speed,
+    int direction, int colorful, int color, void *pcm, int music_brightness, void *context,
+    int (*sample)(void *, double *), void (*report_signal)(void *, int));
 extern void aula_linux_apply_keymap(char *buffer, int capacity, int layer);
 extern void aula_linux_apply_rgb(char *buffer, int capacity, int mode, int brightness, int speed, int direction, int colorful, int color);
 extern void aula_linux_apply_performance(char *buffer, int capacity, int level, int sleep_time);
@@ -141,6 +150,8 @@ void aula_linux_store_language(const char *language_code) {
 }
 
 typedef struct { int mode, brightness, speed, direction, colorful, color; } LightingState;
+typedef struct { double x, y, zoom; } PhotoCrop;
+typedef struct { int x, y, side; } CropBounds;
 
 typedef struct {
     GtkStack *stack;
@@ -178,7 +189,8 @@ typedef struct {
     GtkWidget *selected_image_label;
     GtkWidget *screen_preview;
     GtkWidget *display_slot;
-    GtkWidget *fit_mode;
+    GtkWidget *fit_mode, *fit_controls, *crop_button, *clear_crop_button;
+    PhotoCrop photo_crop;
     char *selected_image_path;
     GtkWidget *battery_button;
     GtkWidget *apply_rgb_button;
@@ -188,6 +200,14 @@ typedef struct {
     GtkWidget *keymap_stage, *keymap_layer, *keymap_key, *keymap_action;
     GtkWidget *keymap_apply, *keymap_restore, *keymap_status, *keymap_note;
     gboolean loading_keymap;
+    GtkWidget *macro_new, *macro_edit;
+    GtkWidget *per_key_stage, *per_key_color, *per_key_set, *per_key_apply, *per_key_note;
+    GtkWidget *reactive_source, *music_brightness_row, *reactive_status, *reactive_toggle, *reactive_note, *cpu_hint;
+    int per_key_brightness, reactive_pending_command;
+    uint32_t key_colors[96];
+    gboolean key_selected[96], quit_after_reactive;
+    GCancellable *reactive_cancel;
+    int ordinary_actions;
 
     GtkWidget *rgb_mode;
     GtkWidget *rgb_brightness;
@@ -206,6 +226,7 @@ typedef struct {
     int wired_count;
     int dongle_count;
     int keymap_device_count;
+    int wireless_configuration_count;
     int battery_percent;
     gint64 last_battery_query_usec;
     guint refresh_timer_id;
@@ -213,6 +234,10 @@ typedef struct {
     GtkTextBuffer *endpoint_buffer;
     GtkTextBuffer *log_buffer;
 } AulaLinuxUI;
+
+static gboolean can_configure_keyboard(const AulaLinuxUI *ui) {
+    return ui->keymap_device_count == 1 || ui->wireless_configuration_count == 1;
+}
 
 static const char *rgb_modes[] = {
     "LED Off", "Static", "SingleOn", "SingleOff", "Glittering", "Falling", "Colourful", "Breath", "Spectrum", "Outward",
@@ -450,6 +475,8 @@ static void update_lighting_preview(AulaLinuxUI *ui);
 static void prepare_screen(AulaLinuxUI *ui);
 static void start_command(AulaLinuxUI *ui, int kind);
 static void update_keymap_controls(AulaLinuxUI *ui);
+static void update_custom_controls(AulaLinuxUI *ui);
+static gboolean selected_photo(AulaLinuxUI *ui);
 static void confirm_reset(GtkButton *button, gpointer data);
 
 static void append_log(AulaLinuxUI *ui, const char *message) {
@@ -499,7 +526,7 @@ static void update_status_widgets(AulaLinuxUI *ui) {
     gtk_widget_set_sensitive(ui->sync_button, ui->wired_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->factory_reset_button, ui->wired_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->upload_image_button, ui->wired_count > 0 && ui->display_bytes != NULL && !ui->busy);
-    gtk_widget_set_sensitive(ui->battery_button, ui->dongle_count > 0 && !ui->busy);
+    gtk_widget_set_sensitive(ui->battery_button, ui->dongle_count > 0 && !ui->busy && !ui->reactive_cancel);
     gtk_widget_set_sensitive(ui->apply_rgb_button, ui->dongle_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->apply_performance_button, ui->dongle_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->restore_command_button, ui->dongle_count > 0 && !ui->busy);
@@ -516,6 +543,12 @@ static void update_status_widgets(AulaLinuxUI *ui) {
     if (performance_note) gtk_widget_set_visible(performance_note, ui->dongle_count == 0);
     if (clock) gtk_widget_set_sensitive(clock, ui->wired_count > 0 && !ui->busy);
     update_keymap_controls(ui);
+    update_custom_controls(ui);
+    if (ui->crop_button) {
+        gtk_widget_set_sensitive(ui->crop_button, !ui->busy && selected_photo(ui));
+        gtk_widget_set_visible(ui->clear_crop_button, ui->photo_crop.zoom > 0);
+        gtk_widget_set_sensitive(ui->fit_controls, ui->photo_crop.zoom == 0);
+    }
 }
 
 static gboolean refresh_status(AulaLinuxUI *ui) {
@@ -524,7 +557,8 @@ static gboolean refresh_status(AulaLinuxUI *ui) {
     int previous_dongle = ui->dongle_count;
     int wired = 0;
     int dongle = 0;
-    aula_linux_endpoint_counts(&wired, &dongle, &ui->keymap_device_count);
+    aula_linux_endpoint_counts(&wired, &dongle, &ui->keymap_device_count, &ui->wireless_configuration_count);
+    if (ui->reactive_cancel && ui->keymap_device_count != 1) g_cancellable_cancel(ui->reactive_cancel);
 
     gboolean changed = !ui->has_counts || wired != previous_wired || dongle != previous_dongle;
     ui->has_counts = TRUE;
@@ -553,7 +587,7 @@ static void refresh_endpoints(AulaLinuxUI *ui, gboolean log_result) {
 
 static gboolean query_battery(AulaLinuxUI *ui, gboolean log_result) {
     (void)log_result;
-    if (ui->busy || ui->dongle_count <= 0) return FALSE;
+    if (ui->busy || ui->reactive_cancel || ui->dongle_count <= 0) return FALSE;
     start_command(ui, 8);
     return TRUE;
 }
@@ -700,7 +734,16 @@ static gboolean encoded_frame_matches_first(const unsigned char *stream, int fra
     return memcmp(first, current, frame_bytes) == 0;
 }
 
-static gboolean encode_display_image(const char *path, int fit_mode, unsigned char **bytes_out, int *length_out, char *error_buffer, size_t error_capacity) {
+static CropBounds crop_bounds(PhotoCrop crop, GdkPixbuf *photo) {
+    int width = gdk_pixbuf_get_width(photo), height = gdk_pixbuf_get_height(photo);
+    int side = MAX(1, (int)lround(MIN(width, height) / crop.zoom));
+    return (CropBounds){
+        CLAMP((int)lround(crop.x * width - side / 2.0), 0, width - side),
+        CLAMP((int)lround(crop.y * height - side / 2.0), 0, height - side), side
+    };
+}
+
+static gboolean encode_display_image(const char *path, int fit_mode, PhotoCrop crop, unsigned char **bytes_out, int *length_out, char *error_buffer, size_t error_capacity) {
     GError *error = NULL;
     GdkPixbufAnimation *animation = gdk_pixbuf_animation_new_from_file(path, &error);
     if (animation == NULL) {
@@ -727,7 +770,18 @@ static gboolean encode_display_image(const char *path, int fit_mode, unsigned ch
     int frame_count = 0;
     if (gdk_pixbuf_animation_is_static_image(animation)) {
         GdkPixbuf *pixbuf = gdk_pixbuf_animation_get_static_image(animation);
-        if (!render_pixbuf_to_frame(pixbuf, fit_mode, stream, 0, error_buffer, error_capacity)) {
+        g_autoptr(GdkPixbuf) oriented = NULL;
+        g_autoptr(GdkPixbuf) cropped = NULL;
+        if (crop.zoom > 0) {
+            oriented = gdk_pixbuf_apply_embedded_orientation(pixbuf);
+            if (oriented) {
+                CropBounds rect = crop_bounds(crop, oriented);
+                cropped = gdk_pixbuf_new_subpixbuf(oriented, rect.x, rect.y, rect.side, rect.side);
+            }
+            pixbuf = cropped;
+            fit_mode = 2;
+        }
+        if (!pixbuf || !render_pixbuf_to_frame(pixbuf, fit_mode, stream, 0, error_buffer, error_capacity)) {
             g_free(stream);
             g_object_unref(animation);
             return FALSE;
@@ -799,6 +853,7 @@ static void on_choose_image_done(GObject *source_object, GAsyncResult *result, g
     if (path != NULL) {
         g_free(ui->selected_image_path);
         ui->selected_image_path = path;
+        ui->photo_crop = (PhotoCrop){0};
         prepare_screen(ui);
         char *basename = g_path_get_basename(path);
         gtk_label_set_text(GTK_LABEL(ui->selected_image_label), basename != NULL ? basename : path);
@@ -944,7 +999,13 @@ static void open_activity_log(GtkListBox *navigation) {
     gtk_list_box_select_row(navigation, gtk_list_box_get_row_at_index(navigation, 9));
 }
 
+static GtkWidget *requirement_note(const char *text) {
+    return label_new(text, "warning-box");
+}
+
 #include "LinuxPresentation.inc"
+#include "LinuxPhotoCrop.inc"
+#include "LinuxCustomLighting.inc"
 #include "KeyboardGuide.inc"
 #include "LinuxKeymap.inc"
 
@@ -959,17 +1020,16 @@ static GtkWidget *wrapping_flow(int max, int spacing) {
     return flow;
 }
 
-static GtkWidget *requirement_note(const char *text) {
-    GtkWidget *note=label_new(text,"warning-box");
-    return note;
-}
-
 #include "LinuxUpdates.inc"
 
 static void activate(GtkApplication *app, gpointer user_data) {
     (void)user_data;
-    GtkWindow *existing=gtk_application_get_active_window(app);
-    if(existing) { gtk_window_present(existing); return; }
+    for (const GList *item = gtk_application_get_windows(app); item; item = item->next) {
+        if (g_object_get_data(G_OBJECT(item->data), "aula-ui")) {
+            gtk_window_present(GTK_WINDOW(item->data));
+            return;
+        }
+    }
     install_css(); install_icon_search_path();
     AulaLinuxUI *ui=g_new0(AulaLinuxUI,1);
     ui->battery_percent=-1; ui->selected_profile=-1;
@@ -1072,7 +1132,16 @@ static void activate(GtkApplication *app, gpointer user_data) {
         gtk_box_append(GTK_BOX(content),button); gtk_flow_box_insert(GTK_FLOW_BOX(quick),tile,-1);
     }
 
-    // Lighting: live model, effect gallery, controls, explicit apply, saved looks.
+    // Lighting: keep the original effects on the first tab.
+    GtkWidget *lighting_tabs = gtk_stack_new();
+    GtkWidget *lighting_switcher = gtk_stack_switcher_new();
+    gtk_stack_switcher_set_stack(GTK_STACK_SWITCHER(lighting_switcher), GTK_STACK(lighting_tabs));
+    gtk_box_append(GTK_BOX(pages[1]), lighting_switcher);
+    gtk_box_append(GTK_BOX(pages[1]), lighting_tabs);
+    GtkWidget *ordinary_lighting = vbox_new(12);
+    gtk_stack_add_titled(GTK_STACK(lighting_tabs), ordinary_lighting, "effects", L("Effects"));
+    GtkWidget *receiver_note=requirement_note("Plug in the 2.4G receiver to use these controls.");
+    gtk_box_append(GTK_BOX(ordinary_lighting),receiver_note);
     GtkWidget *lighting_backdrop=vbox_new(12); add_class(lighting_backdrop,"stage-backdrop");
     ui->preview_badge=label_new("Preview · not applied","preview-badge");
     gtk_widget_set_halign(ui->preview_badge,GTK_ALIGN_START);
@@ -1093,11 +1162,9 @@ static void activate(GtkApplication *app, gpointer user_data) {
         g_object_set_data(G_OBJECT(button),"mode",GINT_TO_POINTER(i));
         g_signal_connect(button,"clicked",G_CALLBACK(effect_selected),ui); gtk_flow_box_insert(GTK_FLOW_BOX(ui->effect_flow),button,-1);
     }
-    gtk_box_append(GTK_BOX(lighting_backdrop),ui->effect_flow); gtk_box_append(GTK_BOX(pages[1]),lighting_backdrop);
-    GtkWidget *receiver_note=requirement_note("Plug in the 2.4G receiver to use these controls.");
-    gtk_box_append(GTK_BOX(pages[1]),receiver_note);
+    gtk_box_append(GTK_BOX(lighting_backdrop),ui->effect_flow); gtk_box_append(GTK_BOX(ordinary_lighting),lighting_backdrop);
     GtkWidget *lighting_controls=vbox_new(12);
-    gtk_box_append(GTK_BOX(pages[1]),lighting_controls); ui->controls[0]=lighting_controls;
+    gtk_box_append(GTK_BOX(ordinary_lighting),lighting_controls); ui->controls[0]=lighting_controls;
     ui->rgb_mode=make_combo(rgb_modes,20,11);
     ui->rgb_brightness=make_spin(1,5,5); ui->rgb_speed=make_spin(1,5,3);
     ui->rgb_direction=make_combo(directions,4,0); ui->rgb_colorful=gtk_switch_new();
@@ -1127,9 +1194,9 @@ static void activate(GtkApplication *app, gpointer user_data) {
     g_signal_connect(ui->apply_rgb_button,"clicked",G_CALLBACK(on_apply_rgb_clicked),ui);
     gtk_widget_set_hexpand(ui->revert_button,FALSE); gtk_widget_set_hexpand(ui->apply_rgb_button,FALSE);
     gtk_box_append(GTK_BOX(apply_row),ui->revert_button); gtk_box_append(GTK_BOX(apply_row),ui->apply_rgb_button);
-    gtk_box_append(GTK_BOX(pages[1]),apply_row);
+    gtk_box_append(GTK_BOX(ordinary_lighting),apply_row);
     GtkWidget *profile_content=NULL;
-    GtkWidget *profile_panel=make_panel("Profiles","","view-grid-symbolic",&profile_content); gtk_box_append(GTK_BOX(pages[1]),profile_panel);
+    GtkWidget *profile_panel=make_panel("Profiles","","view-grid-symbolic",&profile_content); gtk_box_append(GTK_BOX(ordinary_lighting),profile_panel);
     ui->profiles_flow=wrapping_flow(4,8); gtk_box_append(GTK_BOX(profile_content),ui->profiles_flow);
     GtkWidget *profile_actions=wrapping_flow(4,8); ui->controls[1]=profile_actions;
     GtkWidget *save_profile=make_button("Save as New Profile…","list-add-symbolic");
@@ -1148,8 +1215,11 @@ static void activate(GtkApplication *app, gpointer user_data) {
     g_signal_connect(ui->rgb_colorful,"notify::active",G_CALLBACK(colorful_changed),ui);
     g_signal_connect(ui->rgb_color,"color-set",G_CALLBACK(lighting_changed),ui);
     ui->launch=current_lighting(ui);
+    create_custom_lighting(GTK_STACK(lighting_tabs), ui);
 
     // Display: exact encoded pixels in a framed screen and on the keyboard.
+    GtkWidget *usb_note=requirement_note("Connect the keyboard with a USB-C cable to use these controls.");
+    gtk_box_append(GTK_BOX(pages[2]),usb_note);
     GtkWidget *screen_backdrop=vbox_new(12); add_class(screen_backdrop,"stage-backdrop");
     GtkWidget *screen_pair=wrapping_flow(2,20); gtk_box_append(GTK_BOX(screen_backdrop),screen_pair);
     GtkWidget *screen_column=vbox_new(12);
@@ -1167,7 +1237,6 @@ static void activate(GtkApplication *app, gpointer user_data) {
     g_object_set_data(G_OBJECT(ui->frame_strip),"scroller",frame_scroll);
     gtk_widget_set_visible(frame_scroll,FALSE); gtk_box_append(GTK_BOX(screen_backdrop),frame_scroll);
     gtk_widget_set_visible(ui->frame_strip,FALSE); gtk_box_append(GTK_BOX(pages[2]),screen_backdrop);
-    GtkWidget *usb_note=requirement_note("Connect the keyboard with a USB-C cable to use these controls."); gtk_box_append(GTK_BOX(pages[2]),usb_note);
     GtkWidget *picture_content=NULL;
     GtkWidget *picture_panel=make_panel("Picture","PNG, JPEG, GIF, BMP, TIFF or WebP. Shown at 128 × 128.","image-x-generic-symbolic",&picture_content);
     ui->controls[2]=picture_content; gtk_box_append(GTK_BOX(pages[2]),picture_panel);
@@ -1177,7 +1246,14 @@ static void activate(GtkApplication *app, gpointer user_data) {
     GtkWidget *file_row=hbox_new(12); gtk_box_append(GTK_BOX(file_row),ui->selected_image_label); gtk_box_append(GTK_BOX(file_row),ui->choose_image_button);
     gtk_box_append(GTK_BOX(picture_content),file_row);
     ui->display_slot=make_spin(1,255,1); ui->fit_mode=make_combo(fit_values,3,0);
-    gtk_box_append(GTK_BOX(picture_content),setting_row("Fit",segments(ui->fit_mode,1,fit_values,3,0))); gtk_box_append(GTK_BOX(picture_content),setting_row("Slot",ui->display_slot));
+    ui->crop_button=make_button("Crop Photo","image-crop-symbolic");
+    ui->clear_crop_button=make_button("Clear Crop","edit-undo-symbolic");
+    g_signal_connect(ui->crop_button,"clicked",G_CALLBACK(on_edit_crop),ui);
+    g_signal_connect(ui->clear_crop_button,"clicked",G_CALLBACK(on_clear_crop),ui);
+    gtk_box_append(GTK_BOX(file_row),ui->crop_button);
+    gtk_box_append(GTK_BOX(file_row),ui->clear_crop_button);
+    ui->fit_controls=segments(ui->fit_mode,1,fit_values,3,0);
+    gtk_box_append(GTK_BOX(picture_content),setting_row("Fit",ui->fit_controls)); gtk_box_append(GTK_BOX(picture_content),setting_row("Slot",ui->display_slot));
     g_signal_connect(ui->fit_mode,"changed",G_CALLBACK(fit_changed),ui);
     ui->upload_progress=gtk_progress_bar_new(); gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(ui->upload_progress),TRUE);
     gtk_box_append(GTK_BOX(picture_content),ui->upload_progress);
@@ -1245,7 +1321,20 @@ static void activate(GtkApplication *app, gpointer user_data) {
 int aula_linux_app_run(int argc, char **argv) {
     GtkApplication *app = gtk_application_new("vitalyart.aula-f75-max-driver", G_APPLICATION_DEFAULT_FLAGS);
     g_signal_connect(app, "activate", G_CALLBACK(activate), NULL);
+    GSimpleAction *quit = g_simple_action_new("quit", NULL);
+    g_signal_connect(quit, "activate", G_CALLBACK(quit_action), app);
+    g_action_map_add_action(G_ACTION_MAP(app), G_ACTION(quit));
+    g_object_unref(quit);
+    const char *accelerators[] = {"<Primary>q", NULL};
+    gtk_application_set_accels_for_action(app, "app.quit", accelerators);
     int status = g_application_run(G_APPLICATION(app), argc, argv);
+    g_autofree char *restart_path = g_object_steal_data(G_OBJECT(app), "restart-path");
     g_object_unref(app);
+    if (restart_path) {
+        char *restart_argv[] = {restart_path, NULL};
+        g_autoptr(GError) error = NULL;
+        if (!g_spawn_async(NULL, restart_argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, &error))
+            g_printerr("%s\n", error->message);
+    }
     return status;
 }

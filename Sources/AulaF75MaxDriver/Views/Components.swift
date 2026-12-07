@@ -7,6 +7,7 @@ import SwiftUI
 enum DeviceRequirement {
     case usbCable
     case receiver
+    case keyboardConfiguration
 }
 
 /// Explains why controls are disabled when their device is missing.
@@ -36,12 +37,15 @@ struct DeviceRequirementNote: View {
         switch requirement {
         case .usbCable: return model.isWiredDevicePresent
         case .receiver: return model.isDonglePresent
+        case .keyboardConfiguration: return model.canConnectKeyboardConfiguration
         }
     }
 
     private var message: String {
         switch requirement {
         case .usbCable: return L10n.text("Connect the keyboard with a USB-C cable to use these controls.")
+        case .keyboardConfiguration:
+            return L10n.text("Connect the keyboard by USB-C or through the 2.4G receiver.")
         case .receiver: return L10n.text("Plug in the 2.4G receiver to use these controls.")
         }
     }

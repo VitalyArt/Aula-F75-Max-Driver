@@ -363,3 +363,8 @@
 "guide.reset_note" = "Klaviatura zavod sozlamalariga qaytadi. Shaxsiy sozlamalaringiz yo‘qoladi.";
 "guide.reset" = "Klaviatura sozlamalarini tiklash";
 "guide.manual" = "F75 Max qo‘llanmasini ochish";
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Klaviaturani USB-C yoki 2.4G qabul qilgich orqali ulang.";
+"Could not apply per-key lighting. Reconnect the keyboard and try again." = "Tugmalar yoritishini qo‘llab bo‘lmadi. Klaviaturani qayta ulang va yana urinib ko‘ring.";
+"Standard ANSI layout" = "Standart ANSI joylashuvi";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Bitta AULA F75 Max klaviaturasini USB-C yoki uning 2.4G qabul qilgichi orqali ulang.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Klaviaturadagi %@ qatlami tekshirilmadi. Mahalliy profil saqlandi. Klaviaturani qayta ulang va profilni qayta qo‘llang.";

@@ -10,6 +10,7 @@ struct DiagnosticsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                DeviceRequirementNote(.usbCable)
                 ResponsiveColumns(breakpoint: 860) {
                     connectionsCard
                     keymapCard
@@ -80,7 +81,6 @@ struct DiagnosticsView: View {
     private var keymapCard: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                DeviceRequirementNote(.usbCable)
                 CardFootnote(L10n.text("For protocol research. Not needed for normal use. The test write sets one byte in one page and zeros the rest of all 9 pages."))
 
                 CardRow(title: L10n.text("Keymap inspector")) {
