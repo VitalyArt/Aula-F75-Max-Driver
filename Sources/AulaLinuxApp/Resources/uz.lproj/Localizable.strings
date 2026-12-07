@@ -10,7 +10,7 @@
 "Unknown" = "Noma'lum";
 "Required for clock sync and display upload." = "Klaviatura ekrani soatini sinxronlash va rasm yuklash uchun kerak.";
 "Connect the keyboard by USB-C." = "Klaviaturani USB-C orqali ulang.";
-"Required for battery, RGB and performance." = "Batareya, RGB yoritish va javob tezligi sozlamalari uchun kerak.";
+"Required for battery and performance." = "Batareya quvvatini tekshirish va javob tezligini sozlash uchun kerak.";
 "Plug in the 2.4G receiver." = "2.4G qabul qilgichni ulang.";
 "Battery is unavailable without the dongle." = "2.4G qabul qilgich ulanmasa, batareya ko‘rinmaydi.";
 "Query over the 2.4G dongle." = "2.4G qabul qilgich orqali so‘rash.";
@@ -293,6 +293,11 @@
 "This release does not support in-app installation." = "Bu versiyani ilova ichidan o‘rnatib bo‘lmaydi.";
 
 "System installer unavailable. Install PackageKit and try again." = "Tizim o‘rnatuvchisi mavjud emas. PackageKit o‘rnating va qayta urining.";
+
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Klaviaturani USB-C yoki 2.4G qabul qilgich orqali ulang.";
+"Standard ANSI layout" = "Standart ANSI joylashuvi";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Bitta AULA F75 Max klaviaturasini USB-C yoki uning 2.4G qabul qilgichi orqali ulang.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Klaviaturadagi %@ qatlami tekshirilmadi. Mahalliy profil saqlandi. Klaviaturani qayta ulang va profilni qayta qo‘llang.";
 
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Klaviatura qo‘llanmasi";

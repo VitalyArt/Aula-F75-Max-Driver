@@ -319,6 +319,12 @@
 "Update installed. Restart the app." = "Yangilanish o‘rnatildi. Ilovani qayta ishga tushiring.";
 "This release does not support in-app installation." = "Bu versiyani ilova ichidan o‘rnatib bo‘lmaydi.";
 
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Klaviaturani USB-C yoki 2.4G qabul qilgich orqali ulang.";
+"Could not apply per-key lighting. Reconnect the keyboard and try again." = "Tugmalar yoritishini qo‘llab bo‘lmadi. Klaviaturani qayta ulang va yana urinib ko‘ring.";
+"Standard ANSI layout" = "Standart ANSI joylashuvi";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Bitta AULA F75 Max klaviaturasini USB-C yoki uning 2.4G qabul qilgichi orqali ulang.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Klaviaturadagi %@ qatlami tekshirilmadi. Mahalliy profil saqlandi. Klaviaturani qayta ulang va profilni qayta qo‘llang.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Klaviatura qo‘llanmasi";
 "guide.intro" = "Fn tugmasini ushlab, ko‘rsatilgan tugmani bosing.";

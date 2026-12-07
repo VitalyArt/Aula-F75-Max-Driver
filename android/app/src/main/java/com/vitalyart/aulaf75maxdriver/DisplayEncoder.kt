@@ -15,7 +15,12 @@ import kotlin.math.max
 import kotlin.math.min
 
 object DisplayEncoder {
-    fun previewImage(context: Context, uri: Uri, fitMode: ScreenFitMode): Bitmap {
+    fun previewImage(context: Context, uri: Uri, fitMode: ScreenFitMode, crop: PhotoCrop? = null): Bitmap {
+        if (crop != null) {
+            val photo = loadPhoto(context, uri)
+            val rendered = try { renderFrame(photo, fitMode, crop) } finally { photo.recycle() }
+            return try { decodePreview(rendered) } finally { rendered.recycle() }
+        }
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -25,12 +30,22 @@ object DisplayEncoder {
         return renderFrame(bitmap, fitMode).also { bitmap.recycle() }
     }
 
-    fun encodeImage(context: Context, uri: Uri, fitMode: ScreenFitMode): EncodedDisplayStream {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-            input.readBytes()
-        } ?: throw AulaError.ImageLoadFailed(uri.lastPathSegment ?: "selected file")
+    fun loadPhoto(context: Context, uri: Uri, limit: Int? = null): Bitmap =
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+            require(!info.isAnimated && info.mimeType != "image/gif") { "Choose a still photo." }
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            if (limit != null) {
+                val scale = min(1.0, limit.toDouble() / max(info.size.width, info.size.height))
+                decoder.setTargetSize(max(1, (info.size.width * scale).toInt()), max(1, (info.size.height * scale).toInt()))
+            }
+        }
 
-        val frames = decodeFrames(context, uri, bytes)
+    fun encodeImage(context: Context, uri: Uri, fitMode: ScreenFitMode, crop: PhotoCrop? = null): EncodedDisplayStream {
+        val frames = if (crop != null) listOf(FrameData(loadPhoto(context, uri), 100)) else {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw AulaError.ImageLoadFailed(uri.lastPathSegment ?: "selected file")
+            decodeFrames(context, uri, bytes)
+        }
         val frameCount = min(frames.size, AulaConstants.maxFrames)
         val payloadLength = AulaConstants.headerLength + frameCount * AulaConstants.frameBytes
         val chunkCount = ceil(payloadLength.toDouble() / AulaConstants.chunkLength.toDouble()).toInt()
@@ -43,10 +58,11 @@ object DisplayEncoder {
 
         for (frameIndex in 0 until frameCount) {
             val frame = frames[frameIndex]
-            val rendered = renderFrame(frame.bitmap, fitMode)
+            val rendered = renderFrame(frame.bitmap, fitMode, crop)
             val offset = AulaConstants.headerLength + frameIndex * AulaConstants.frameBytes
             encodeRgb565(rendered, stream, offset)
             rendered.recycle()
+            frame.bitmap.recycle()
         }
 
         return EncodedDisplayStream(stream, frameCount, chunkCount)
@@ -90,7 +106,7 @@ object DisplayEncoder {
         }
     }
 
-    private fun renderFrame(bitmap: Bitmap, fitMode: ScreenFitMode): Bitmap {
+    private fun renderFrame(bitmap: Bitmap, fitMode: ScreenFitMode, crop: PhotoCrop? = null): Bitmap {
         val target = Bitmap.createBitmap(
             AulaConstants.displayWidth,
             AulaConstants.displayHeight,
@@ -99,8 +115,10 @@ object DisplayEncoder {
         val canvas = Canvas(target)
         canvas.drawColor(android.graphics.Color.BLACK)
 
-        val sourceRect = Rect(0, 0, bitmap.width, bitmap.height)
-        val destRect: RectF = when (fitMode) {
+        val sourceRect = crop?.bounds(bitmap.width, bitmap.height)?.let {
+            Rect(it.x, it.y, it.x + it.side, it.y + it.side)
+        } ?: Rect(0, 0, bitmap.width, bitmap.height)
+        val destRect: RectF = when (if (crop == null) fitMode else ScreenFitMode.STRETCH) {
             ScreenFitMode.STRETCH -> RectF(0f, 0f, AulaConstants.displayWidth.toFloat(), AulaConstants.displayHeight.toFloat())
             ScreenFitMode.CONTAIN, ScreenFitMode.COVER -> {
                 val scaleX = AulaConstants.displayWidth.toFloat() / bitmap.width.toFloat()
@@ -119,6 +137,19 @@ object DisplayEncoder {
         }
         canvas.drawBitmap(bitmap, sourceRect, destRect, paint)
         return target
+    }
+
+    private fun decodePreview(rendered: Bitmap): Bitmap {
+        val bytes = ByteArray(rendered.width * rendered.height * 2)
+        encodeRgb565(rendered, bytes, 0)
+        val pixels = IntArray(bytes.size / 2) { index ->
+            val value = (bytes[index * 2].toInt() and 255) or ((bytes[index * 2 + 1].toInt() and 255) shl 8)
+            val red = value shr 11
+            val green = value shr 5 and 63
+            val blue = value and 31
+            android.graphics.Color.rgb((red shl 3) or (red shr 2), (green shl 2) or (green shr 4), (blue shl 3) or (blue shr 2))
+        }
+        return Bitmap.createBitmap(pixels, rendered.width, rendered.height, Bitmap.Config.ARGB_8888)
     }
 
     private fun encodeRgb565(bitmap: Bitmap, stream: ByteArray, offset: Int) {

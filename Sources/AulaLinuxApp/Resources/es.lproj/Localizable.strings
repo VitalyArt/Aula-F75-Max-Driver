@@ -10,7 +10,7 @@
 "Unknown" = "Desconocido";
 "Required for clock sync and display upload." = "Necesario para sincronizar el reloj y subir imágenes a la pantalla del teclado.";
 "Connect the keyboard by USB-C." = "Conecta el teclado por USB-C.";
-"Required for battery, RGB and performance." = "Necesario para batería, iluminación RGB y ajustes de respuesta.";
+"Required for battery and performance." = "Necesario para consultar la batería y ajustar la respuesta.";
 "Plug in the 2.4G receiver." = "Conecta el receptor 2.4G.";
 "Battery is unavailable without the dongle." = "La batería no está disponible sin el receptor 2.4G.";
 "Query over the 2.4G dongle." = "Consulta mediante el receptor 2.4G.";
@@ -293,6 +293,11 @@
 "This release does not support in-app installation." = "Esta versión no permite instalar desde la aplicación.";
 
 "System installer unavailable. Install PackageKit and try again." = "El instalador del sistema no está disponible. Instala PackageKit e inténtalo de nuevo.";
+
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Conecta el teclado por USB-C o mediante el receptor de 2,4 GHz.";
+"Standard ANSI layout" = "Distribución ANSI estándar";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Conecta un teclado AULA F75 Max por USB-C o mediante su receptor de 2,4 GHz.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "El estado de la capa %@ en el teclado no se ha verificado. El perfil local está guardado. Vuelve a conectar el teclado y aplícalo de nuevo.";
 
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Guía del teclado";

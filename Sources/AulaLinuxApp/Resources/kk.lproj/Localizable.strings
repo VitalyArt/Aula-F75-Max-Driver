@@ -10,7 +10,7 @@
 "Unknown" = "Белгісіз";
 "Required for clock sync and display upload." = "Пернетақта экранының сағатын синхрондау және сурет жүктеу үшін қажет.";
 "Connect the keyboard by USB-C." = "Пернетақтаны USB-C арқылы қосыңыз.";
-"Required for battery, RGB and performance." = "Батарея, RGB жарығы және жауап беру баптаулары үшін қажет.";
+"Required for battery and performance." = "Батарея деңгейін тексеру және жауап беру баптаулары үшін қажет.";
 "Plug in the 2.4G receiver." = "2.4G қабылдағышты қосыңыз.";
 "Battery is unavailable without the dongle." = "2.4G қабылдағыш қосылмаса, батарея көрсетілмейді.";
 "Query over the 2.4G dongle." = "2.4G қабылдағыш арқылы сұрау.";
@@ -293,6 +293,11 @@
 "This release does not support in-app installation." = "Бұл нұсқаны қолданба ішінен орнату қолдау таппайды.";
 
 "System installer unavailable. Install PackageKit and try again." = "Жүйелік орнатушы қолжетімсіз. PackageKit орнатып, қайталаңыз.";
+
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Пернетақтаны USB-C немесе 2.4G қабылдағышы арқылы қосыңыз.";
+"Standard ANSI layout" = "Стандартты ANSI жаймасы";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Бір AULA F75 Max пернетақтасын USB-C немесе оның 2.4G қабылдағышы арқылы қосыңыз.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Пернетақтадағы %@ қабаты тексерілмеді. Жергілікті профиль сақталды. Пернетақтаны қайта қосып, профильді қайта қолданыңыз.";
 
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Пернетақта нұсқаулығы";

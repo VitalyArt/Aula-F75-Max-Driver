@@ -10,8 +10,9 @@ public enum KeymapLayer: String, CaseIterable, Codable, Sendable {
 public enum KeymapAction: Hashable, Codable, Sendable {
     case key(UInt8)
     case media(UInt16)
+    case macro(UUID)
 
-    var bytes: [UInt8] {
+    func bytes(macroSlots: [UUID: UInt8]) -> [UInt8]? {
         switch self {
         case .key(let usage) where (0xe0...0xe7).contains(usage):
             return [0x02, 1 << (usage - 0xe0), 0, 0]
@@ -19,6 +20,8 @@ public enum KeymapAction: Hashable, Codable, Sendable {
             return [0x02, 0, usage, 0]
         case .media(let usage):
             return [0x03, UInt8(truncatingIfNeeded: usage), UInt8(usage >> 8), 0]
+        case .macro(let id):
+            return macroSlots[id].map { [0x06, $0, 0, 1] }
         }
     }
 
@@ -26,6 +29,7 @@ public enum KeymapAction: Hashable, Codable, Sendable {
         switch self {
         case .key(let usage): return (0x04...0x73).contains(usage) || (0xe0...0xe7).contains(usage)
         case .media(let usage): return usage != 0
+        case .macro: return true
         }
     }
 }
@@ -147,15 +151,17 @@ public enum F75MaxKeymap {
 
     public static func transaction(
         for layer: KeymapLayer,
-        assignments: [String: KeymapAction]
+        assignments: [String: KeymapAction],
+        macroSlots: [UUID: UInt8] = [:]
     ) throws -> KeymapTransaction {
         var table = [UInt8](repeating: 0, count: 9 * AulaConstants.commandLength)
         for (keyID, action) in assignments {
-            guard let index = index(for: keyID), action.isSupported else {
+            guard let index = index(for: keyID), action.isSupported,
+                  let bytes = action.bytes(macroSlots: macroSlots) else {
                 throw KeymapEncodingError.unsupportedAssignment(keyID)
             }
             let offset = index * 4
-            table.replaceSubrange(offset..<(offset + 4), with: action.bytes)
+            table.replaceSubrange(offset..<(offset + 4), with: bytes)
         }
         table[574] = 0xaa
         table[575] = 0x55
@@ -167,6 +173,7 @@ public enum F75MaxKeymap {
         }
 
         return KeymapTransaction(
+            layer: layer,
             begin: AulaWiredPackets.packet(0x04, 0x18),
             select: select,
             pages: pages,
@@ -177,11 +184,16 @@ public enum F75MaxKeymap {
 }
 
 public struct KeymapTransaction: Sendable {
+    public let layer: KeymapLayer
     public let begin: [UInt8]
     public let select: [UInt8]
     public let pages: [[UInt8]]
     public let commit: [UInt8]
     public let finish: [UInt8]
+
+    public var wirelessReports: [[UInt8]] {
+        AulaWirelessReports.tableReports(command: layer == .base ? 0x10 : 0x12, bytes: pages.flatMap { $0 })
+    }
 
     public func write(
         sendConfirmed: ([UInt8]) throws -> Void,

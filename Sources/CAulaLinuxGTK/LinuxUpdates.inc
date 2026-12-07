@@ -21,9 +21,9 @@ static void update_restart(GtkButton *button,gpointer data) {
     UpdatesUI *u=data;
     if(u->host->busy) return;
     const char *path=update_read(12);
-    char *argv[]={(char *)path,NULL}; GError *error=NULL;
-    if(g_spawn_async(NULL,argv,NULL,G_SPAWN_DEFAULT,NULL,NULL,NULL,&error)) g_application_quit(G_APPLICATION(u->host->app));
-    g_clear_error(&error);
+    if (!*path) return;
+    g_object_set_data_full(G_OBJECT(u->host->app), "restart-path", g_strdup(path), g_free);
+    quit_application(u->host);
 }
 static void update_check(GtkButton *button,gpointer data) { aula_updates_command(5); }
 static void update_dismiss(GtkButton *button,gpointer data) { aula_updates_command(4); }

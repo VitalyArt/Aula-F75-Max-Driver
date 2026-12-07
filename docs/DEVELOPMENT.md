@@ -78,11 +78,15 @@ On Android, `AulaViewModel` coordinates the UI, `AndroidAulaBackend` performs co
 
 macOS lighting profiles use UserDefaults key `lighting.profiles.v1`. Linux uses `$XDG_CONFIG_HOME/aula-f75-max-driver/lighting-profiles.json`, defaulting to `~/.config/aula-f75-max-driver/lighting-profiles.json`. Android stores profile JSON in private SharedPreferences under `lighting.profiles.v1`. Profiles are local to each installation and independent of firmware.
 
-Lighting edits change the preview until Apply. Selecting a saved profile can also apply it when the receiver is connected, permitted, and idle. Android does not defer automatic application until a receiver connects. Desktop Revert restores the last applied settings. Home displays the last successfully applied lighting in the current session.
+Lighting edits change the preview until Apply. Selecting a saved profile can also apply it over USB-C or the 2.4G receiver when the connection is ready. Android does not defer automatic application until a keyboard connects. Desktop Revert restores the last applied settings. Home displays the last successfully applied lighting in the current session.
 
 Desktop screen previews show encoded RGB565 frames, GIF timing, thumbnails, and upload progress. Android shows the first GIF frame in its preview. Android lighting animation pauses off screen and in the background and respects the system animator-duration setting.
 
 macOS and Linux bundle English, Russian, Spanish, Uzbek, Kazakh, Portuguese, and Simplified Chinese. Their language selection uses UserDefaults key `app.language.code`. Android bundles English and Russian, stores its choice in SharedPreferences, and falls back to English for unsupported system locales.
+
+### Hardware validation for custom features
+
+The macro and lighting editors run offline. To test writing these settings, launch the app and connect exactly one standard ANSI F75 Max over USB-C. Applying a layer with macro assignments replaces the keyboard’s macro library with the local library. To validate lighting restoration, apply the desired ordinary effect or per-key colors before starting a reactive mode. In a fresh session the current ordinary effect settings serve as the restore target. Music lighting uses the macOS System Audio Recording permission on 14.2 or later, or the default output monitor from PulseAudio or PipeWire on Linux. Android uses its existing USB Host permission for writes.
 
 ## Device protocol
 
@@ -93,7 +97,7 @@ macOS and Linux bundle English, Russian, Spanish, Uzbek, Kazakh, Portuguese, and
 | Receiver command | `0x05ac` / `0x024f` | `0xff59` |
 | Receiver raw | `0x05ac` / `0x024f` | `0xff60` |
 
-Endpoint selection also uses report-size heuristics where needed. Wired USB handles display uploads, clock sync, and reset; the receiver handles battery, lighting, response level, sleep, Game Mode, and Command key restore.
+Endpoint selection also uses report-size heuristics where needed. Wired USB handles display uploads, clock sync, and reset. The receiver handles battery, response level, sleep, Game Mode, and Command key restore. Built-in lighting effects use the wired command interface when available and the receiver otherwise.
 
 Display uploads render supported image files to 128 × 128 pixels, encode RGB565 frames, and send chunks in 4096-byte HID output reports. Display slots range from 1 through 255. Fit preserves aspect ratio with letterboxing, Fill crops while preserving aspect ratio, and Stretch fills the display without preserving proportions. Animated GIF uploads retain frame delays.
 
@@ -122,7 +126,7 @@ This exercises GTK widgets using mocked HID, isolated profiles, image/GIF fixtur
 For release validation, build the appropriate platform artifacts with `make macos-app`, `make linux-deb`, or `make android-build` and manually check:
 
 - Device detection over wired USB and the receiver, including reconnection.
-- Battery readings and a harmless lighting change through the receiver.
+- Battery readings through the receiver and a built-in lighting effect change with each connection.
 - Clock sync and a small image/GIF upload to a non-critical slot over USB.
 - Language changes and any changed platform integration, such as Launch at Login.
 - Android OTG permission and the corresponding wired/receiver actions.

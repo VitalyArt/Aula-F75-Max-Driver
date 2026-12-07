@@ -1,3 +1,4 @@
+import AulaCore
 import Foundation
 import IOKit.hid
 
@@ -119,6 +120,17 @@ final class WirelessAulaDevice {
         throw AulaError.endpointNotFound("2.4G raw 0xff60")
     }
 
+    static func connectForConfiguration() throws -> WirelessAulaDevice {
+        let endpoints = matchingDongleDevices().filter {
+            usagePage($0) == AulaConstants.wirelessRawUsagePage &&
+                intProperty($0, kIOHIDMaxOutputReportSizeKey) == 32
+        }
+        guard endpoints.count == 1, let endpoint = endpoints.first else {
+            throw AulaError.endpointNotFound("one AULA 2.4G receiver (0xff60)")
+        }
+        return try WirelessAulaDevice(rawDevice: endpoint, transport: .dongleRaw)
+    }
+
     static func scanEndpoints() -> [HIDEndpointInfo] {
         matchingDongleDevices().enumerated().map { index, device in
             let vendorID = intProperty(device, kIOHIDVendorIDKey)
@@ -198,6 +210,41 @@ final class WirelessAulaDevice {
                 color: normalizedColor
             )
         }
+    }
+
+    func applyPerKeyColors(_ colors: [Int: UInt32], brightness: Int) throws {
+        try validateRawOutput()
+        let input = WirelessReportInput(device: rawDevice)
+        input.start()
+        defer { input.close() }
+        try AulaWirelessReports.writePerKey(
+            colors: colors, brightness: brightness, send: sendRawReport, waitFor: input.waitFor
+        )
+    }
+
+    func runCPULighting(restore: LightingSettings, brightness: Int, nextColor: () -> UInt32?) throws {
+        try validateRawOutput()
+        let input = WirelessReportInput(device: rawDevice)
+        input.start()
+        defer { input.close() }
+        try AulaWirelessReports.runCPULighting(restore: restore, brightness: brightness, nextColor: nextColor) { report in
+            try AulaWirelessReports.writeConfirmed([report], operation: "CPU lighting",
+                                                   send: sendRawReport, waitFor: input.waitFor)
+        }
+    }
+
+    func applyKeymap(_ transaction: KeymapTransaction, macros: [KeyboardMacro]?) throws {
+        try validateRawOutput()
+        let macroReports = try macros.map { try F75MaxMacros.wirelessReports(for: $0) }
+        let input = WirelessReportInput(device: rawDevice)
+        input.start()
+        defer { input.close() }
+        if let macroReports {
+            try AulaWirelessReports.writeConfirmed(macroReports, operation: "macros",
+                                                   send: sendRawReport, waitFor: input.waitFor)
+        }
+        try AulaWirelessReports.writeConfirmed(transaction.wirelessReports, operation: "keymap",
+                                               send: sendRawReport, waitFor: input.waitFor)
     }
 
     func applyPerformance(level: Int, sleepTime: Int) throws {
@@ -548,5 +595,50 @@ private final class BatteryInputPipe {
         guard started else { return }
         IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
         started = false
+    }
+}
+
+
+private final class WirelessReportInput {
+    private let device: IOHIDDevice
+    private let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 32)
+    private var expected: [UInt8] = []
+    private var received = false
+
+    init(device: IOHIDDevice) {
+        self.device = device
+        buffer.initialize(repeating: 0, count: 32)
+    }
+
+    deinit {
+        buffer.deinitialize(count: 32)
+        buffer.deallocate()
+    }
+
+    func start() {
+        IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDDeviceRegisterInputReportCallback(device, buffer, 32, { context, result, _, _, _, report, length in
+            guard let context, result == kIOReturnSuccess, length >= 3 else { return }
+            let input = Unmanaged<WirelessReportInput>.fromOpaque(context).takeUnretainedValue()
+            guard !input.expected.isEmpty else { return }
+            if UnsafeBufferPointer(start: report, count: 3).elementsEqual(input.expected) {
+                input.received = true
+                CFRunLoopStop(CFRunLoopGetCurrent())
+            }
+        }, Unmanaged.passUnretained(self).toOpaque())
+        CFRunLoopRunInMode(.defaultMode, 0.15, false)
+    }
+
+    func waitFor(_ header: [UInt8]) -> Bool {
+        expected = header
+        received = false
+        CFRunLoopRunInMode(.defaultMode, 0.3, false)
+        expected = []
+        return received
+    }
+
+    func close() {
+        IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDDeviceRegisterInputReportCallback(device, buffer, 32, nil, nil)
     }
 }

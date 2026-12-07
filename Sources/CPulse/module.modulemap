@@ -1,0 +1,5 @@
+module CPulse [system] {
+    header "pulse_shim.h"
+    link "pulse"
+    export *
+}

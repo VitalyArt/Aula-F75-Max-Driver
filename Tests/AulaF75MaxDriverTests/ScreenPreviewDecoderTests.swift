@@ -16,6 +16,11 @@ final class ScreenPreviewDecoderTests: XCTestCase {
         try? FileManager.default.removeItem(at: tempDirectory)
     }
 
+    func testPhotoCropUsesSquareWithinSourceBounds() {
+        XCTAssertEqual(PhotoCrop().rect(width: 400, height: 200), CGRect(x: 100, y: 0, width: 200, height: 200))
+        XCTAssertEqual(PhotoCrop(x: 0, y: 1, zoom: 2).rect(width: 200, height: 400), CGRect(x: 0, y: 300, width: 100, height: 100))
+    }
+
     func testRoundTripTwoFrameGif() throws {
         let url = try writeImage(
             named: "two.gif",

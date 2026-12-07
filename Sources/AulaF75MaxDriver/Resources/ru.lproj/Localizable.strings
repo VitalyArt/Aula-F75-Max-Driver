@@ -320,7 +320,6 @@
 "This release does not support in-app installation." = "Этот релиз не поддерживает установку из приложения.";
 
 "Key Mapping" = "Переназначение клавиш";
-"Experimental · USB-C · standard ANSI layout" = "Экспериментально · USB-C · стандартная раскладка ANSI";
 "Layer" = "Слой";
 "Base" = "Основной";
 "Action for %@" = "Действие клавиши %@";
@@ -329,12 +328,10 @@
 "Apply Layer…" = "Применить слой…";
 "Apply Layer" = "Применить слой";
 "The editor shows your local profile. Applying writes the entire selected layer to the keyboard." = "Редактор показывает локальный профиль. При применении весь выбранный слой записывается в клавиатуру.";
-"Connect exactly one AULA F75 Max by USB-C." = "Подключите одну клавиатуру AULA F75 Max по USB-C.";
 "Replace the %@ layer on the keyboard?" = "Заменить слой «%@» на клавиатуре?";
 "Confirm that your keyboard matches the preview. Applying the local profile may overwrite assignments made in other apps." = "Убедитесь, что клавиатура соответствует схеме. Применение локального профиля может перезаписать назначения из других приложений.";
 "Sending %@ keymap…" = "Записывается слой «%@»…";
 "%@ keymap sent. Test the changed keys." = "Слой «%@» отправлен. Проверьте изменённые клавиши.";
-"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect by USB-C and apply it again." = "Состояние слоя «%@» на клавиатуре неизвестно. Локальный профиль сохранён. Подключите клавиатуру по USB-C и примените профиль ещё раз.";
 "Could not save the local keymap: %@" = "Не удалось сохранить локальную раскладку. %@";
 "Could not prepare the keymap: %@" = "Не удалось подготовить раскладку. %@";
 "The keyboard did not acknowledge keymap command 0x%02X." = "Клавиатура не подтвердила команду переназначения 0x%02X.";
@@ -344,6 +341,66 @@
 "Mute" = "Выключить звук";
 "Volume up" = "Увеличить громкость";
 "Volume down" = "Уменьшить громкость";
+
+"%@ is running" = "Работает: %@";
+"20% green · 55% yellow · 90% red" = "20% — зелёный · 55% — жёлтый · 90% — красный";
+"Apply Crop" = "Применить обрезку";
+"Applying replaces the selected layer and the keyboard’s macro library with your local profile." = "Применение заменит выбранный слой и библиотеку макросов клавиатуры локальным профилем.";
+"Applying per-key lighting…" = "Применение подсветки по клавишам…";
+"CPU Load" = "Нагрузка CPU";
+"Choose a still photo to crop." = "Выберите статическое изображение для обрезки.";
+"Clear Crop" = "Убрать обрезку";
+"Clear Recording" = "Очистить запись";
+"Clear Selection" = "Снять выделение";
+"Close" = "Закрыть";
+"Crop" = "Обрезка";
+"Crop Photo" = "Обрезать фото";
+"Crop preview" = "Предпросмотр обрезки";
+"Crop…" = "Обрезать…";
+"Delay" = "Пауза";
+"Delay in milliseconds" = "Пауза в миллисекундах";
+"Edit Macro…" = "Изменить макрос…";
+"Effects" = "Эффекты";
+"Keyboard Macro" = "Макрос клавиатуры";
+"Macros" = "Макросы";
+"Music" = "Музыка";
+"Music lighting requires macOS 14.2 or later." = "Для подсветки под музыку нужна macOS 14.2 или новее.";
+"Music lighting uses system audio while the app is running." = "Подсветка реагирует на системный звук, пока приложение запущено.";
+"Name" = "Имя";
+"New Macro…" = "Новый макрос…";
+"Per Key" = "По клавишам";
+"Per-key lighting sent." = "Подсветка отправлена на клавиатуру.";
+"Pressed" = "Нажата";
+"Reactive" = "Реактивная";
+"Reactive Lighting" = "Реактивная подсветка";
+"Record" = "Записать";
+"Record the keys for this macro, then adjust the pauses if needed." = "Запишите нажатия для макроса, затем при необходимости настройте паузы.";
+"Released" = "Отпущена";
+"Select All" = "Выбрать все";
+"Set Colour" = "Задать цвет";
+"Start" = "Запустить";
+"Stop" = "Остановить";
+"Stop Reactive Lighting" = "Остановить реактивную подсветку";
+"Stop Recording" = "Остановить запись";
+"The keyboard has no space for this macro. Shorten the recording and try again." = "Не хватает памяти для макроса. Сократите запись и попробуйте снова.";
+"Zoom" = "Масштаб";
+"ms" = "мс";
+
+"Preview · simulated music" = "Предпросмотр · демо-музыка";
+"Music Effect" = "Музыкальный эффект";
+"Hybrid Beat Wave" = "Градиент с ударными волнами";
+"Spectrum Analyzer" = "Анализатор спектра";
+"Bass Ripple" = "Басовая волна";
+"Frequency Zones" = "Частотные зоны";
+"Spectral Waterfall" = "Спектральный водопад";
+"Reactive Plasma" = "Реактивная плазма";
+"Brightness Limit" = "Предел яркости";
+"Waiting for system audio…" = "Ожидание звука…";
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Подключите клавиатуру по USB-C или через приёмник 2.4G.";
+"Could not apply per-key lighting. Reconnect the keyboard and try again." = "Не удалось применить подсветку. Переподключите клавиатуру и повторите попытку.";
+"Standard ANSI layout" = "Стандартная раскладка ANSI";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Подключите одну AULA F75 Max по USB-C или через её приёмник 2.4G.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Состояние слоя «%@» на клавиатуре неизвестно. Локальный профиль сохранён. Переподключите клавиатуру и примените профиль ещё раз.";
 
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Инструкция";

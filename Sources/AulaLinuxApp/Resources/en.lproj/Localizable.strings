@@ -10,7 +10,7 @@
 "Unknown" = "Unknown";
 "Required for clock sync and display upload." = "Required for clock sync and display upload.";
 "Connect the keyboard by USB-C." = "Connect the keyboard by USB-C.";
-"Required for battery, RGB and performance." = "Required for battery, RGB and performance.";
+"Required for battery and performance." = "Required for battery and performance.";
 "Plug in the 2.4G receiver." = "Plug in the 2.4G receiver.";
 "Battery is unavailable without the dongle." = "Battery is unavailable without the dongle.";
 "Query over the 2.4G dongle." = "Query over the 2.4G dongle.";
@@ -293,6 +293,57 @@
 "This release does not support in-app installation." = "This release does not support in-app installation.";
 
 "System installer unavailable. Install PackageKit and try again." = "System installer unavailable. Install PackageKit and try again.";
+
+"20% green · 55% yellow · 90% red" = "20% green · 55% yellow · 90% red";
+"Apply Crop" = "Apply Crop";
+"Applying replaces the selected layer and the keyboard’s macro library with your local profile." = "Applying replaces the selected layer and the keyboard’s macro library with your local profile.";
+"CPU Load" = "CPU Load";
+"Choose a still photo to crop." = "Choose a still photo to crop.";
+"Clear Crop" = "Clear Crop";
+"Clear Selection" = "Clear Selection";
+"Crop Photo" = "Crop Photo";
+"Edit Macro…" = "Edit Macro…";
+"Effects" = "Effects";
+"Keyboard Macro" = "Keyboard Macro";
+"Music" = "Music";
+"Name" = "Name";
+"New Macro…" = "New Macro…";
+"Per Key" = "Per Key";
+"Per-key lighting sent." = "Per-key lighting sent.";
+"Pressed" = "Pressed";
+"Reactive" = "Reactive";
+"Reactive Lighting" = "Reactive Lighting";
+"Record" = "Record";
+"Released" = "Released";
+"Select All" = "Select All";
+"Set Colour" = "Set Colour";
+"Start" = "Start";
+"Stop" = "Stop";
+"Stop Recording" = "Stop Recording";
+"Zoom" = "Zoom";
+"ms" = "ms";
+"Record using the physical keyboard." = "Record using the physical keyboard.";
+"Check the macro name and keyboard capacity." = "Check the macro name and keyboard capacity.";
+"Reactive lighting is running." = "Reactive lighting is running.";
+"Reactive lighting stopped." = "Reactive lighting stopped.";
+"System audio is unavailable. Check PulseAudio or PipeWire." = "System audio is unavailable. Check PulseAudio or PipeWire.";
+"The reactive lighting source is unavailable." = "The reactive lighting source is unavailable.";
+"Quit" = "Quit";
+
+"Preview · simulated music" = "Preview · simulated music";
+"Music Effect" = "Music Effect";
+"Hybrid Beat Wave" = "Hybrid Beat Wave";
+"Spectrum Analyzer" = "Spectrum Analyzer";
+"Bass Ripple" = "Bass Ripple";
+"Frequency Zones" = "Frequency Zones";
+"Spectral Waterfall" = "Spectral Waterfall";
+"Reactive Plasma" = "Reactive Plasma";
+"Brightness Limit" = "Brightness Limit";
+"Waiting for system audio…" = "Waiting for system audio…";
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "Connect the keyboard by USB-C or through the 2.4G receiver.";
+"Standard ANSI layout" = "Standard ANSI layout";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Connect one AULA F75 Max by USB-C or through its 2.4G receiver.";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again.";
 
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Keyboard guide";

@@ -17,12 +17,11 @@ enum ProfileActions {
     }
 
     /// Loads the profile into the controls and sends it to the keyboard when
-    /// that is possible right now. Without the receiver (or while another
-    /// command runs) it only changes the preview.
+    /// a compatible USB-C connection or receiver is available.
     static func select(_ profile: LightingProfile, model: AppViewModel, store: LightingProfileStore) {
         model.loadLighting(profile.settings)
         store.selectedID = profile.id
-        if model.isDonglePresent && !model.isWorking {
+        if model.canConnectKeyboardConfiguration && !model.isWorking {
             model.applyRGB()
         }
     }

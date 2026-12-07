@@ -182,6 +182,30 @@ object AulaWirelessReports {
         AulaChecksum.apply(this, 31)
     }
 
+    internal fun perKeyReports(table: ByteArray, brightness: Int): List<ByteArray> {
+        require(table.size == 9 * AulaConstants.commandLength)
+        val mode = rgbLEDReport(0x80, brightness.coerceIn(1, 5), 0, 0, 0, 0)
+        return listOf(mode) + tableReports(0x14, table)
+    }
+
+    internal const val chunkLength = 28
+
+    internal fun tableReports(command: Int, table: ByteArray): List<ByteArray> =
+        (table.indices step chunkLength).mapIndexed { index, offset ->
+            val end = minOf(offset + chunkLength, table.size)
+            chunkReport(command, index, table, offset, end, end - offset)
+        }
+
+    internal fun chunkReport(
+        command: Int, index: Int, data: ByteArray, start: Int, end: Int, length: Int
+    ): ByteArray = ByteArray(32).apply {
+        this[0] = command.toByte()
+        this[1] = length.toByte()
+        this[2] = index.toByte()
+        data.copyInto(this, destinationOffset = 3, startIndex = start, endIndex = end)
+        AulaChecksum.apply(this, 31)
+    }
+
     fun keyResponseReport(responseLevel: Int, fnSwitch: Int, sleepTime: Int): ByteArray = ByteArray(32).apply {
         this[0] = 0x07.toByte()
         this[1] = 0x10.toByte()

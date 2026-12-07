@@ -78,13 +78,15 @@ public func aulaLinuxFactoryReset(_ buffer: UnsafeMutablePointer<CChar>?, _ capa
 
 @_cdecl("aula_linux_endpoint_counts")
 public func aulaLinuxEndpointCounts(
-    _ wired: UnsafeMutablePointer<Int32>?, _ dongle: UnsafeMutablePointer<Int32>?, _ keymap: UnsafeMutablePointer<Int32>?
+    _ wired: UnsafeMutablePointer<Int32>?, _ dongle: UnsafeMutablePointer<Int32>?,
+    _ keymap: UnsafeMutablePointer<Int32>?, _ wirelessConfiguration: UnsafeMutablePointer<Int32>?
 ) {
     let backend = LinuxHIDBackend()
     let endpoints = backend.scanEndpoints()
     wired?.pointee = Int32(endpoints.filter { $0.vendorID == AulaConstants.wiredVendorID && $0.productID == AulaConstants.wiredProductID }.count)
     dongle?.pointee = Int32(endpoints.filter { $0.vendorID == AulaConstants.dongleVendorID && $0.productID == AulaConstants.dongleProductID }.count)
     keymap?.pointee = Int32(endpoints.filter(LinuxHIDBackend.isKeymapEndpoint).count)
+    wirelessConfiguration?.pointee = Int32(endpoints.filter(LinuxHIDBackend.isWirelessConfigurationEndpoint).count)
 }
 
 @_cdecl("aula_linux_apply_keymap")
@@ -94,8 +96,12 @@ public func aulaLinuxApplyKeymap(
     writeResult(buffer, capacity) {
         let layer: KeymapLayer = selectedLayer == 0 ? .base : .fn
         let profile = try LinuxKeymapProfile.load()
-        let transaction = try F75MaxKeymap.transaction(for: layer, assignments: profile[layer])
-        try LinuxHIDBackend().applyKeymap(transaction)
+        let assignments = profile[layer]
+        let library = try LinuxMacros.load()
+        let macros = assignments.values.contains { if case .macro = $0 { true } else { false } }
+            ? library : nil
+        let transaction = try F75MaxKeymap.transaction(for: layer, assignments: assignments, macroSlots: LinuxMacros.slots(library))
+        try LinuxHIDBackend().applyKeymap(transaction, macros: macros)
         return L10n.format("%@ keymap sent. Test the changed keys.", layer == .base ? L10n.text("Base") : "Fn")
     }
 }
@@ -185,3 +191,98 @@ private func writeResult(
     }
 }
 
+
+private func ledIndex(_ key: Int) -> Int? {
+    guard KeyboardLayout.f75Max.keys.indices.contains(key) else { return nil }
+    return F75MaxLighting.ledIndex(for: KeyboardLayout.f75Max.keys[key].id)
+}
+
+@_cdecl("aula_linux_led_index")
+public func aulaLinuxLEDIndex(_ key: Int32) -> Int32 {
+    ledIndex(Int(key)).map(Int32.init) ?? -1
+}
+
+@_cdecl("aula_linux_apply_per_key")
+public func aulaLinuxApplyPerKey(_ output: UnsafeMutablePointer<CChar>?, _ capacity: Int32,
+                                _ colors: UnsafePointer<UInt32>?, _ count: Int32, _ brightness: Int32) {
+    writeResult(output, capacity) {
+        let colors = UnsafeBufferPointer(start: colors, count: Int(count))
+        let palette = Dictionary(uniqueKeysWithValues: colors.enumerated().compactMap { key, color in
+            ledIndex(key).map { ($0, color) }
+        })
+        try LinuxHIDBackend().applyPerKeyColors(palette, brightness: Int(brightness))
+        return L10n.text("Per-key lighting sent.")
+    }
+}
+
+@_cdecl("aula_linux_create_music_buffer")
+public func aulaLinuxCreateMusicBuffer() -> UnsafeMutableRawPointer {
+    Unmanaged.passRetained(MusicPCMBuffer(capacity: 5_760)).toOpaque()
+}
+
+@_cdecl("aula_linux_append_music")
+public func aulaLinuxAppendMusic(_ buffer: UnsafeMutableRawPointer, _ samples: UnsafePointer<Float>?, _ frames: Int32) {
+    Unmanaged<MusicPCMBuffer>.fromOpaque(buffer).takeUnretainedValue()
+        .append(left: samples, right: samples.map { $0 + 1 }, frames: Int(frames), stride: 2)
+}
+
+@_cdecl("aula_linux_release_music_buffer")
+public func aulaLinuxReleaseMusicBuffer(_ buffer: UnsafeMutableRawPointer) {
+    Unmanaged<MusicPCMBuffer>.fromOpaque(buffer).release()
+}
+
+@_cdecl("aula_linux_run_reactive")
+public func aulaLinuxRunReactive(
+    _ output: UnsafeMutablePointer<CChar>?, _ capacity: Int32, _ mode: Int32, _ brightness: Int32,
+    _ speed: Int32, _ direction: Int32, _ colorful: Int32, _ color: Int32,
+    _ pcmBuffer: UnsafeMutableRawPointer?, _ brightnessLimit: Int32, _ wireless: Int32, _ musicEffect: Int32,
+    _ context: UnsafeMutableRawPointer?,
+    _ sample: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<Double>?) -> Int32,
+    _ reportSignal: @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
+) {
+    writeResult(output, capacity) {
+        let settings = LightingSettings(mode: Int(mode), brightness: Int(brightness), speed: Int(speed),
+            direction: Int(direction), colorful: colorful != 0, red: Int(color >> 16 & 255),
+            green: Int(color >> 8 & 255), blue: Int(color & 255))
+        let pcm = pcmBuffer.map { Unmanaged<MusicPCMBuffer>.fromOpaque($0).takeUnretainedValue() }
+        let backend = LinuxHIDBackend()
+        func nextLoad() throws -> Double? {
+            var load = Double.nan
+            switch sample(context, &load) {
+            case 1: return load
+            case 0: return nil
+            default: throw AulaError.openFailed(L10n.text("The reactive lighting source is unavailable."))
+            }
+        }
+        if wireless != 0 {
+            var cpu = WirelessCPULighting()
+            try backend.runWirelessCPULighting(restore: settings, brightness: Int(brightnessLimit)) {
+                while let load = try nextLoad() {
+                    if let color = cpu.nextColor(load: load, at: ProcessInfo.processInfo.systemUptime) {
+                        return color
+                    }
+                }
+                return nil
+            }
+            return L10n.text("Reactive lighting stopped.")
+        }
+
+        let effect = MusicLightingEffect(rawValue: Int(musicEffect)) ?? .hybridBeatWave
+        var music = pcm.map { _ in MusicLighting(sampleRate: 48_000, effect: effect) }
+        var cpu = CPULighting()
+        try backend.runReactiveLighting(restore: settings) {
+            while let load = try nextLoad() {
+                let now = ProcessInfo.processInfo.systemUptime
+                if let pcm, let frame = music?.frame(from: pcm, at: now, brightness: Double(brightnessLimit) / 5) {
+                    reportSignal(context, frame.hasSignal ? 1 : 0)
+                    return F75MaxLighting.realtimeFrame(colors: frame.colors)
+                }
+                if let color = cpu.nextColor(load: load, at: now) {
+                    return F75MaxLighting.realtimeFrame(color: color)
+                }
+            }
+            return nil
+        }
+        return L10n.text("Reactive lighting stopped.")
+    }
+}

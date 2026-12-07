@@ -319,6 +319,12 @@
 "Update installed. Restart the app." = "更新已安装，请重启应用。";
 "This release does not support in-app installation." = "此版本不支持在应用内安装。";
 
+"Connect the keyboard by USB-C or through the 2.4G receiver." = "请通过 USB-C 或 2.4G 接收器连接键盘。";
+"Could not apply per-key lighting. Reconnect the keyboard and try again." = "无法应用单键灯光。请重新连接键盘后重试。";
+"Standard ANSI layout" = "标准 ANSI 布局";
+"Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "请通过 USB-C 或其 2.4G 接收器连接一台 AULA F75 Max。";
+"The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "尚未验证键盘上的 %@ 层。本地配置已保存。请重新连接键盘后再次应用。";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "键盘指南";
 "guide.intro" = "按住 Fn 并按下指定按键。";

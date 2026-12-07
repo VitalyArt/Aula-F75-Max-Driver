@@ -67,9 +67,14 @@ targets.append(contentsOf: [
             .yum(["gtk4-devel"])
         ]
     ),
+    .systemLibrary(
+        name: "CPulse",
+        pkgConfig: "libpulse",
+        providers: [.apt(["libpulse-dev"]), .yum(["pulseaudio-libs-devel"])]
+    ),
     .target(
         name: "CAulaLinuxGTK",
-        dependencies: ["CGTK4"],
+        dependencies: ["CGTK4", "CPulse"],
         publicHeadersPath: "include"
     ),
     .target(

@@ -26,6 +26,28 @@ func previewKey(_ index: Int32, _ geometry: UnsafeMutablePointer<Double>, _ labe
     return 1
 }
 
+@_cdecl("aula_music_preview_create")
+func createMusicPreview(_ effect: Int32) -> UnsafeMutableRawPointer {
+    let preview = UnsafeMutablePointer<MusicLightingPreview>.allocate(capacity: 1)
+    preview.initialize(to: MusicLightingPreview(effect: MusicLightingEffect(rawValue: Int(effect)) ?? .hybridBeatWave))
+    return UnsafeMutableRawPointer(preview)
+}
+
+@_cdecl("aula_music_preview_advance")
+func advanceMusicPreview(_ preview: UnsafeMutableRawPointer, _ colors: UnsafeMutablePointer<UInt32>, _ count: Int32) {
+    let frame = preview.assumingMemoryBound(to: MusicLightingPreview.self).pointee.nextFrame()
+    for (index, key) in KeyboardLayout.f75Max.keys.prefix(Int(count)).enumerated() {
+        colors[index] = F75MaxLighting.ledIndex(for: key.id).flatMap { frame.colors[$0] } ?? 0
+    }
+}
+
+@_cdecl("aula_music_preview_destroy")
+func destroyMusicPreview(_ preview: UnsafeMutableRawPointer) {
+    let state = preview.assumingMemoryBound(to: MusicLightingPreview.self)
+    state.deinitialize(count: 1)
+    state.deallocate()
+}
+
 private struct SavedLightingProfile: Codable {
     var id = UUID()
     var name: String

@@ -1,3 +1,4 @@
+import AulaCore
 import SwiftUI
 
 /// RGB lighting on the dark keyboard stage. Every control updates the live
@@ -5,15 +6,32 @@ import SwiftUI
 /// because the keyboard takes the whole lighting profile in one command.
 struct LightingView: View {
     @EnvironmentObject private var model: AppViewModel
+    @State private var section = Section.effects
+
+    private enum Section: Hashable { case effects, perKey, reactive }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                stage
-                DeviceRequirementNote(.receiver)
-                controls
-                actionRow
-                ProfilesPanel()
+                Picker(L10n.text("Lighting"), selection: $section) {
+                    Text(L10n.text("Effects")).tag(Section.effects)
+                    Text(L10n.text("Per Key")).tag(Section.perKey)
+                    Text(L10n.text("Reactive")).tag(Section.reactive)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                switch section {
+                case .effects:
+                    DeviceRequirementNote(.keyboardConfiguration)
+                    stage
+                    controls
+                    actionRow
+                    ProfilesPanel()
+                case .perKey:
+                    PerKeyLightingView()
+                case .reactive:
+                    ReactiveLightingView()
+                }
             }
             .pageColumn()
         }
@@ -148,7 +166,7 @@ struct LightingView: View {
             }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(model.isWorking || !model.isDonglePresent)
+            .disabled(model.isWorking || !model.canConnectKeyboardConfiguration)
         }
     }
 }

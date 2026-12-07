@@ -10,10 +10,11 @@ Configure your Epomaker x Aula F75 Max keyboard on macOS, Linux, and Android.
 
 ## What you can do
 
-- Customize RGB lighting, preview effects, and save your favorite profiles.
-- Put an image or animated GIF on the keyboard display.
+- Customize RGB lighting, assign colors to individual keys, preview effects, and save profiles.
+- Crop a photo to the display or upload an animated GIF.
 - Sync the keyboard clock with your device's local time.
-- Remap individual keys in the base and Fn layers of the standard ANSI F75 Max over USB-C.
+- Remap keys and assign recorded macros in the base and Fn layers of the standard ANSI F75 Max over USB-C.
+- Run music- or CPU-reactive lighting on macOS and Linux.
 - Check battery level and adjust performance, sleep, and Game Mode settings.
 - Get low-battery notifications on macOS and Linux.
 - Open **Keyboard guide** for offline Fn shortcuts, pairing, and Windows/Mac function-key reference.
@@ -61,15 +62,15 @@ Choose the connection for the task you want to perform:
 
 | Connection | Keyboard mode | Available functions |
 | --- | --- | --- |
-| USB data cable | Wired / USB | Upload images and GIFs, sync the clock, remap keys, factory reset |
-| 2.4G USB receiver | 2.4G wireless | Read battery level, change RGB lighting, performance, sleep, and Game Mode settings |
+| USB data cable | Wired / USB | Upload images and GIFs, sync the clock, remap keys, write macros, change RGB lighting, apply per-key RGB, run desktop reactive lighting, factory reset |
+| 2.4G USB receiver | 2.4G wireless | Read battery level, change RGB lighting, apply per-key RGB, run desktop CPU Load lighting, remap keys and write macros, and configure performance, sleep, and Game Mode |
 
 On Android, connect either accessory through OTG and grant USB access. Open **Home** to check the connection status.
 
-- **Lighting:** choose an effect, adjust it, then click **Apply to Keyboard** on desktop or **Apply** on Android. Save profiles to reuse your settings. Lighting previews and saved profiles also work without a connected receiver.
-- **Screen:** choose an image or GIF, select how it fits the display, and upload it over USB. On desktop you can preview the animation; Android previews the first GIF frame.
+- **Lighting:** choose a built-in effect or open **Per Key** to assign colors to selected keys. On macOS and Linux, **Reactive** runs while the app is open. In **Music**, preview any of the six effects on the virtual keyboard with a silent demo. Connect over USB-C to run the selected effect with system audio. **CPU Load** supports USB-C and the 2.4G receiver. Over 2.4G, it sends at most one new color per second. Linux music lighting uses the default audio output through PulseAudio or PipeWire with its PulseAudio service.
+- **Screen:** choose a photo or GIF, crop the photo or select how the file fits the display, and upload it over USB. On desktop you can preview the animation; Android previews the first GIF frame.
 - **Clock:** connect the keyboard by USB and use the clock sync action.
-- **Key Mapping:** open the sidebar on macOS or Linux, or the **Keys** tab in the redesigned Android app. Select a layer and a key, then choose an action. **Apply Layer** writes the whole selected layer from the local profile and may replace assignments made in other apps.
+- **Key Mapping:** open the sidebar on macOS or Linux, or the **Keys** tab in the redesigned Android app. Select a layer and a key, then choose an action. **Apply Layer** writes the whole selected layer from the local profile over USB-C or 2.4G and may replace assignments made in other apps.
 
 ## Screenshots
 
@@ -93,7 +94,7 @@ On Android, connect either accessory through OTG and grant USB access. Open **Ho
 
 **Android cannot access the keyboard?** Confirm your device supports USB OTG, tap **Grant USB access**, and approve the prompt.
 
-**Battery is unavailable, or lighting settings will not apply?** These functions require the 2.4G receiver and the keyboard in 2.4G mode. A wired connection alone does not provide battery readings.
+**Battery is unavailable, or a built-in lighting effect will not apply?** These functions require the 2.4G receiver and the keyboard in 2.4G mode. A wired connection alone does not provide battery readings.
 
 **Image upload or clock sync fails?** Use a USB data cable with the keyboard in wired mode. For uploads, try a small still image first.
 

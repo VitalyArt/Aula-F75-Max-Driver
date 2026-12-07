@@ -6,6 +6,7 @@ struct KeymapView: View {
     @State private var layer = KeymapLayer.base
     @State private var keyID = "Q"
     @State private var confirmApply = false
+    @State private var editingMacro: KeyboardMacro?
 
     private var assignment: Binding<KeymapAction?> {
         Binding(
@@ -17,7 +18,9 @@ struct KeymapView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(L10n.text("Experimental · USB-C · standard ANSI layout"))
+                DeviceRequirementNote(.keyboardConfiguration)
+
+                Text(L10n.text("Standard ANSI layout"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
 
@@ -52,6 +55,22 @@ struct KeymapView: View {
                                     Text(option.name).tag(Optional(option.action))
                                 }
                             }
+                            if !model.macros.isEmpty {
+                                Section(L10n.text("Macros")) {
+                                    ForEach(model.macros) { macro in
+                                        Text(macro.name).tag(Optional(KeymapAction.macro(macro.id)))
+                                    }
+                                }
+                            }
+                        }
+
+                        HStack {
+                            Button(L10n.text("New Macro…")) { editingMacro = KeyboardMacro() }
+                            if case let .macro(id)? = assignment.wrappedValue,
+                               let macro = model.macros.first(where: { $0.id == id }) {
+                                Button(L10n.text("Edit Macro…")) { editingMacro = macro }
+                            }
+                            Spacer()
                         }
 
                         HStack {
@@ -62,7 +81,7 @@ struct KeymapView: View {
                             Spacer()
                             Button(L10n.text("Apply Layer…")) { confirmApply = true }
                                 .buttonStyle(.borderedProminent)
-                                .disabled(!model.isKeymapDevicePresent)
+                                .disabled(!model.canConnectKeyboardConfiguration)
                         }
                     }
                 }
@@ -70,11 +89,6 @@ struct KeymapView: View {
                 Text(L10n.text("The editor shows your local profile. Applying writes the entire selected layer to the keyboard."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                if !model.isKeymapDevicePresent {
-                    Text(L10n.text("Connect exactly one AULA F75 Max by USB-C."))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
                 if let status = model.keymapStatus {
                     Text(status)
                         .font(.callout)
@@ -84,6 +98,15 @@ struct KeymapView: View {
             .disabled(model.isWorking)
             .padding(.horizontal, 28)
             .padding(.vertical, 16)
+        }
+        .sheet(item: $editingMacro) { macro in
+            let targetKey = keyID
+            let targetLayer = layer
+            MacroEditor(macro: macro) { edited in
+                guard model.saveMacro(edited) else { return false }
+                model.setKeymapAction(.macro(edited.id), for: targetKey, in: targetLayer)
+                return true
+            }
         }
         .confirmationDialog(
             L10n.format("Replace the %@ layer on the keyboard?", layer.displayName),
@@ -95,7 +118,11 @@ struct KeymapView: View {
             }
             Button(L10n.text("Cancel"), role: .cancel) {}
         } message: {
-            Text(L10n.text("Confirm that your keyboard matches the preview. Applying the local profile may overwrite assignments made in other apps."))
+            if model.hasMacroAssignments(layer) {
+                Text(L10n.text("Applying replaces the selected layer and the keyboard’s macro library with your local profile."))
+            } else {
+                Text(L10n.text("Confirm that your keyboard matches the preview. Applying the local profile may overwrite assignments made in other apps."))
+            }
         }
     }
 

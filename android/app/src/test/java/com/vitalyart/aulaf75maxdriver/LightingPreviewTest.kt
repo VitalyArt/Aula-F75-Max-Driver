@@ -45,7 +45,7 @@ class LightingPreviewTest {
         assertFalse(AulaUiState().canApplyLighting)
         assertFalse(AulaUiState(usbPermissionGranted=true).canApplyLighting)
         val receiver = HIDEndpointInfo("receiver", AulaConstants.dongleVendorID, AulaConstants.dongleProductID,
-            AulaConstants.wirelessCommandUsagePage, 0x61, 64, 64, 0, "Aula", "USB")
+            AulaConstants.wirelessRawUsagePage, 0, 32, 32, 0, "Aula", "USB")
         val ready = AulaUiState(endpoints = listOf(receiver), usbPermissionGranted = true, receiverPermissionGranted = true)
         assertTrue(ready.canApplyLighting)
         assertFalse(ready.copy(isWorking = true).canApplyLighting)
@@ -53,10 +53,16 @@ class LightingPreviewTest {
         assertFalse(ready.copy(endpoints = emptyList()).canApplyLighting)
         assertFalse(ready.isWiredConnected)
         assertFalse(ready.canUploadDisplay)
-        val wired = receiver.copy(vendorID = AulaConstants.wiredVendorID, productID = AulaConstants.wiredProductID)
+        val wired = receiver.copy(
+            vendorID = AulaConstants.wiredVendorID, productID = AulaConstants.wiredProductID,
+            usagePage = AulaConstants.wiredCommandUsagePage, usage = 1,
+            maxFeatureReportSize = 64, product = "AULA F75Max"
+        )
         val wiredState = AulaUiState(endpoints = listOf(wired), wiredPermissionGranted = true)
         assertTrue(wiredState.isWiredConnected)
-        assertFalse(wiredState.canApplyLighting)
+        assertTrue(wiredState.canApplyLighting)
+        assertFalse(wiredState.copy(wiredPermissionGranted = false).canApplyLighting)
+        assertFalse(wiredState.copy(isWorking = true).canApplyLighting)
         assertFalse(wiredState.canUploadDisplay) // no image selected
         assertFalse(wiredState.copy(endpoints = emptyList()).isWiredConnected)
         // Applied snapshots are independent from the controls.
