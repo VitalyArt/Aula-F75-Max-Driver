@@ -22,7 +22,7 @@ struct LightingView: View {
                 .labelsHidden()
                 switch section {
                 case .effects:
-                    DeviceRequirementNote(.receiver)
+                    DeviceRequirementNote(.keyboardConfiguration)
                     stage
                     controls
                     actionRow
@@ -166,7 +166,7 @@ struct LightingView: View {
             }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(model.isWorking || !model.isDonglePresent)
+            .disabled(model.isWorking || !model.canConnectKeyboardConfiguration)
         }
     }
 }

@@ -511,6 +511,8 @@ final class AppViewModel: ObservableObject {
     }
 
     func applyRGB() {
+        guard canConnectKeyboardConfiguration else { return }
+        let useCable = isKeymapDevicePresent
         let applied = lightingSettings
         let mode = rgbMode
         let brightness = rgbBrightness
@@ -520,15 +522,18 @@ final class AppViewModel: ObservableObject {
         let color = rgbColor.rgbInteger
 
         runTask(startMessage: L10n.text("Applying RGB lighting...")) {
-            let device = try WirelessAulaDevice.connect()
-            try device.applyRGB(
-                mode: mode,
-                brightness: brightness,
-                speed: speed,
-                direction: direction,
-                colorful: colorful,
-                color: color
-            )
+            if useCable {
+                try AulaDevice.connectForKeymap().restoreLighting(applied)
+            } else {
+                try WirelessAulaDevice.connectForConfiguration().applyRGB(
+                    mode: mode,
+                    brightness: brightness,
+                    speed: speed,
+                    direction: direction,
+                    colorful: colorful,
+                    color: color
+                )
+            }
             await MainActor.run {
                 self.lastAppliedLighting = applied
                 self.lastPerKeyBrightness = nil

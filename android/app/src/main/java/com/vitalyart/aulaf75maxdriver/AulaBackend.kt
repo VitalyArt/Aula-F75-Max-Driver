@@ -196,8 +196,28 @@ class AndroidAulaBackend(private val context: Context) {
     }
 
     @Synchronized
-    fun applyRGB(mode: Int, brightness: Int, speed: Int, direction: Int, colorful: Boolean, color: Int) {
-        openDongleSession().use { session ->
+    fun applyRGB(mode: Int, brightness: Int, speed: Int, direction: Int, colorful: Boolean, color: Int, useCable: Boolean) {
+        if (useCable) {
+            val effect = mode.coerceIn(0, 31)
+            val rgb = color.coerceIn(0, 0xffffff)
+            val payload = ByteArray(AulaConstants.commandLength).apply {
+                this[0] = effect.toByte()
+                if (effect != 0) {
+                    this[1] = (rgb shr 16).toByte()
+                    this[2] = (rgb shr 8).toByte()
+                    this[3] = rgb.toByte()
+                    this[8] = if (colorful) 1 else 0
+                    this[9] = brightness.coerceIn(1, 5).toByte()
+                    this[10] = speed.coerceIn(1, 5).toByte()
+                    this[11] = direction.coerceIn(0, 3).toByte()
+                }
+                this[14] = 0xaa.toByte()
+                this[15] = 0x55
+            }
+            withWiredConfiguration { send, confirm, _ -> writeLightingMode(payload, send, confirm) }
+            return
+        }
+        openWirelessConfiguration().use { session ->
             sendOutputReport(session, AulaWirelessReports.rgbCommitReport(), "RGB commit")
             Thread.sleep(50)
             sendOutputReport(
@@ -287,18 +307,22 @@ class AndroidAulaBackend(private val context: Context) {
                 this[14] = 0xaa.toByte()
                 this[15] = 0x55
             }
-            confirm(configurationCommand(0x18))
-            confirm(configurationCommand(0x13, 1))
-            send(mode)
-            Thread.sleep(40)
-            confirm(configurationCommand(0x02))
-            send(configurationCommand(0xf0))
+            writeLightingMode(mode, send, confirm)
             confirm(configurationCommand(0x18))
             confirm(configurationCommand(0x23, table.size / AulaConstants.commandLength))
             bulk(table)
             confirm(configurationCommand(0x02))
             send(configurationCommand(0xf0))
         }
+    }
+
+    private fun writeLightingMode(mode: ByteArray, send: (ByteArray) -> Unit, confirm: (ByteArray) -> Unit) {
+        confirm(configurationCommand(0x18))
+        confirm(configurationCommand(0x13, 1))
+        send(mode)
+        Thread.sleep(40)
+        confirm(configurationCommand(0x02))
+        send(configurationCommand(0xf0))
     }
 
     private fun openWirelessConfiguration(): UsbHidSession {

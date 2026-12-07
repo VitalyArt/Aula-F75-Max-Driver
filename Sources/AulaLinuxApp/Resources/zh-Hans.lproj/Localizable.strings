@@ -10,7 +10,7 @@
 "Unknown" = "未知";
 "Required for clock sync and display upload." = "用于同步键盘屏幕时钟和上传屏幕图像。";
 "Connect the keyboard by USB-C." = "请通过 USB-C 连接键盘。";
-"Required for battery, RGB and performance." = "用于电量、RGB 灯效和响应设置。";
+"Required for battery and performance." = "用于查看电量和调整响应设置。";
 "Plug in the 2.4G receiver." = "请插入 2.4G 接收器。";
 "Battery is unavailable without the dongle." = "未连接 2.4G 接收器时无法读取电量。";
 "Query over the 2.4G dongle." = "通过 2.4G 接收器查询。";

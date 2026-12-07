@@ -59,7 +59,7 @@ data class AulaUiState(
         it.vendorID == AulaConstants.wiredVendorID && it.productID == AulaConstants.wiredProductID
     }
     val canUploadDisplay get() = !isWorking && isWiredConnected && wiredPermissionGranted && selectedImageUri != null
-    val canApplyLighting get() = !isWorking && receiverPermissionGranted && isReceiverConnected
+    val canApplyLighting get() = canApplyKeymap
     val canConfigureByCable get() = !isWorking && wiredPermissionGranted && endpoints.count {
         it.vendorID == AulaConstants.wiredVendorID && it.productID == AulaConstants.wiredProductID &&
             it.usagePage == AulaConstants.wiredCommandUsagePage && F75MaxKeymap.matchesProduct(it.product)
@@ -369,7 +369,8 @@ class AulaViewModel(application: Application) : AndroidViewModel(application) {
                 speed = current.rgbSpeed,
                 direction = current.rgbDirection,
                 colorful = current.rgbColorful,
-                color = current.rgbColor
+                color = current.rgbColor,
+                useCable = current.canConfigureByCable
             )
             _state.update { it.copy(lastAppliedLighting = current.lighting) }
             val colorText = if (current.rgbColorful) "Colorful" else "#%06X".format(current.rgbColor)

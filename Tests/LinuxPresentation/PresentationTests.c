@@ -141,7 +141,7 @@ int main(int argc,char **argv) {
     AulaLinuxUI *ui=g_object_get_data(G_OBJECT(window),"aula-ui");
     pump(150); assert(preview_key_count==80); assert(ui->profile_count==3);
     GtkWidget *screen_note=g_object_get_data(G_OBJECT(ui->wired_detail),"requirement-note");
-    GtkWidget *effects_note=g_object_get_data(G_OBJECT(ui->dongle_detail),"requirement-note");
+    GtkWidget *effects_note=g_object_get_data(G_OBJECT(ui->dongle_detail),"effects-note");
     GtkWidget *lighting_notes[]={effects_note,ui->per_key_note,ui->reactive_note};
     assert(gtk_widget_get_visible(screen_note) && gtk_widget_get_prev_sibling(screen_note)==NULL);
     for (size_t i=0;i<G_N_ELEMENTS(lighting_notes);i++) {
@@ -212,17 +212,23 @@ int main(int argc,char **argv) {
     for(int i=0;ui->reactive_cancel && i<300;i++) pump(10);
     assert(!ui->reactive_cancel);
 
-    assert(!gtk_widget_get_sensitive(ui->apply_rgb_button));
+    assert(gtk_widget_get_sensitive(ui->apply_rgb_button));
+    assert(!gtk_widget_get_visible(effects_note));
     GtkFlowBoxChild *tile=gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(ui->effect_flow),19);
     g_signal_emit_by_name(gtk_flow_box_child_get_child(GTK_FLOW_BOX_CHILD(tile)),"clicked");
     assert(current_lighting(ui).mode==19 && sent_rgb==0);
-    select_profile(ui,0); assert(sent_rgb==0); assert(current_lighting(ui).brightness==4);
+    select_profile(ui,0); wait_command(ui);
+    assert(sent_rgb==1 && current_lighting(ui).brightness==4);
+    ui->has_applied=FALSE;
     mock_keymap=0; mock_dongle=1; refresh_status(ui);
-    assert(!gtk_widget_get_visible(effects_note));
+    assert(gtk_widget_get_visible(effects_note));
+    assert(!gtk_widget_get_sensitive(ui->apply_rgb_button));
     assert(gtk_widget_get_visible(ui->per_key_note));
     assert(!gtk_widget_get_sensitive(ui->keymap_apply));
     assert(gtk_widget_get_visible(ui->keymap_note));
     mock_wireless_configuration=1; refresh_status(ui);
+    assert(!gtk_widget_get_visible(effects_note));
+    assert(gtk_widget_get_sensitive(ui->apply_rgb_button));
     assert(!gtk_widget_get_visible(ui->per_key_note));
     assert(!gtk_widget_get_visible(ui->reactive_note));
     assert(gtk_widget_get_sensitive(ui->keymap_apply));

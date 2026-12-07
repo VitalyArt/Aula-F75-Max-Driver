@@ -10,7 +10,7 @@
 "Unknown" = "Белгісіз";
 "Required for clock sync and display upload." = "Пернетақта экранының сағатын синхрондау және сурет жүктеу үшін қажет.";
 "Connect the keyboard by USB-C." = "Пернетақтаны USB-C арқылы қосыңыз.";
-"Required for battery, RGB and performance." = "Батарея, RGB жарығы және жауап беру баптаулары үшін қажет.";
+"Required for battery and performance." = "Батарея деңгейін тексеру және жауап беру баптаулары үшін қажет.";
 "Plug in the 2.4G receiver." = "2.4G қабылдағышты қосыңыз.";
 "Battery is unavailable without the dongle." = "2.4G қабылдағыш қосылмаса, батарея көрсетілмейді.";
 "Query over the 2.4G dongle." = "2.4G қабылдағыш арқылы сұрау.";

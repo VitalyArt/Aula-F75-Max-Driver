@@ -166,13 +166,15 @@ public final class LinuxHIDBackend {
     private func restoreLighting(_ device: OpaquePointer, _ settings: LightingSettings) throws {
         var block = [UInt8](repeating: 0, count: AulaConstants.commandLength)
         block[0] = UInt8(clamping: settings.mode)
-        block[1] = UInt8(clamping: settings.red)
-        block[2] = UInt8(clamping: settings.green)
-        block[3] = UInt8(clamping: settings.blue)
-        block[8] = settings.colorful ? 1 : 0
-        block[9] = UInt8(clamping: settings.brightness)
-        block[10] = UInt8(clamping: settings.speed)
-        block[11] = UInt8(clamping: settings.direction)
+        if settings.mode != 0 {
+            block[1] = UInt8(clamping: settings.red)
+            block[2] = UInt8(clamping: settings.green)
+            block[3] = UInt8(clamping: settings.blue)
+            block[8] = settings.colorful ? 1 : 0
+            block[9] = UInt8(clamping: settings.brightness)
+            block[10] = UInt8(clamping: settings.speed)
+            block[11] = UInt8(clamping: settings.direction)
+        }
         block[14] = 0xaa
         block[15] = 0x55
         try confirmConfiguration(device, configurationCommand(0x18))
@@ -370,7 +372,20 @@ public final class LinuxHIDBackend {
     }
 
     public func applyRGB(mode: Int, brightness: Int, speed: Int, direction: Int, colorful: Bool, color: Int) throws {
-        let device = try openDongleRaw()
+        let wired = scanWiredEndpoints().filter(Self.isKeymapEndpoint)
+        if wired.count == 1, let endpoint = wired.first {
+            let device = try open(path: endpoint.id, label: "wired configuration")
+            defer { hid_close(device) }
+            let color = min(max(color, 0), 0xffffff)
+            try restoreLighting(device, LightingSettings(
+                mode: min(max(mode, 0), 31), brightness: min(max(brightness, 1), 5),
+                speed: min(max(speed, 1), 5), direction: min(max(direction, 0), 3), colorful: colorful,
+                red: (color >> 16) & 0xff, green: (color >> 8) & 0xff, blue: color & 0xff
+            ))
+            return
+        }
+
+        let device = try openWirelessConfiguration()
         defer { hid_close(device) }
 
         try sendOutputReport(device, AulaWirelessReports.rgbCommitReport(), operation: "RGB commit")

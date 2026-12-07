@@ -348,7 +348,7 @@ static void select_profile(AulaLinuxUI *ui, int index) {
     if(aula_profiles(0,index,NULL,v,name,sizeof(name))<0) { append_log(ui,name); return; }
     ui->selected_profile=index; ui->selected_profile_settings=values_state(v); ui->has_profile_settings=TRUE;
     load_lighting(ui,ui->selected_profile_settings); refresh_profiles(ui);
-    if(ui->dongle_count>0 && !ui->busy) start_command(ui,4);
+    if (can_configure_keyboard(ui) && !ui->busy) start_command(ui,4);
 }
 
 static void profile_confirmation_done(GObject *object, GAsyncResult *result, gpointer data) {
@@ -690,8 +690,8 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
 }
 static void start_command(AulaLinuxUI *ui, int kind) {
     if(ui->busy || ui->closed) return;
-    if((kind<=3 && ui->wired_count<=0) || (kind>=4 && kind<=8 && ui->dongle_count<=0)
-        || ((kind==9 || kind==10) && !can_configure_keyboard(ui))) return;
+    if((kind<=3 && ui->wired_count<=0) || (kind>=5 && kind<=8 && ui->dongle_count<=0)
+        || ((kind==4 || kind==9 || kind==10) && !can_configure_keyboard(ui))) return;
     if(kind==1 && !ui->display_bytes) return;
     if (ui->reactive_cancel) {
         if (kind == 8) return;

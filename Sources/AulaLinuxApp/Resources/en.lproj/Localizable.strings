@@ -10,7 +10,7 @@
 "Unknown" = "Unknown";
 "Required for clock sync and display upload." = "Required for clock sync and display upload.";
 "Connect the keyboard by USB-C." = "Connect the keyboard by USB-C.";
-"Required for battery, RGB and performance." = "Required for battery, RGB and performance.";
+"Required for battery and performance." = "Required for battery and performance.";
 "Plug in the 2.4G receiver." = "Plug in the 2.4G receiver.";
 "Battery is unavailable without the dongle." = "Battery is unavailable without the dongle.";
 "Query over the 2.4G dongle." = "Query over the 2.4G dongle.";

@@ -10,7 +10,7 @@
 "Unknown" = "Desconocido";
 "Required for clock sync and display upload." = "Necesario para sincronizar el reloj y subir imágenes a la pantalla del teclado.";
 "Connect the keyboard by USB-C." = "Conecta el teclado por USB-C.";
-"Required for battery, RGB and performance." = "Necesario para batería, iluminación RGB y ajustes de respuesta.";
+"Required for battery and performance." = "Necesario para consultar la batería y ajustar la respuesta.";
 "Plug in the 2.4G receiver." = "Conecta el receptor 2.4G.";
 "Battery is unavailable without the dongle." = "La batería no está disponible sin el receptor 2.4G.";
 "Query over the 2.4G dongle." = "Consulta mediante el receptor 2.4G.";

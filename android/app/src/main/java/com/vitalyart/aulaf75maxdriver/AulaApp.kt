@@ -428,7 +428,9 @@ private fun ControlScreen(state: AulaUiState, viewModel: AulaViewModel) {
         if (perKey) {
             PerKeyLighting(state, viewModel)
         } else {
-            if (!state.isReceiverConnected) DeviceRequirementNote(R.string.receiver_required)
+            if (!state.isWiredConnected && !state.isReceiverConnected) {
+                DeviceRequirementNote(R.string.custom_per_key_connect)
+            }
             WorkspaceColumns(
                 preview = {
                     StagePanel {
@@ -453,11 +455,9 @@ private fun ControlScreen(state: AulaUiState, viewModel: AulaViewModel) {
 private fun LightingCard(state: AulaUiState, viewModel: AulaViewModel) {
     SectionCard {
         when {
-            state.isReceiverConnected && !state.receiverPermissionGranted -> {
-                Text(stringResource(R.string.receiver_access_required), color = MaterialTheme.colorScheme.primary)
-                AulaButton(stringResource(R.string.grant_access), viewModel::requestUsbPermission, enabled = !state.isWorking)
-            }
-            state.isReceiverConnected && state.isWorking ->
+            state.needsConfigurationPermission ->
+                AulaButton(stringResource(R.string.grant_access), viewModel::requestConfigurationPermission)
+            state.isWorking ->
                 Text(stringResource(R.string.working), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LevelSlider(R.string.brightness, state.rgbBrightness, viewModel::setRgbBrightness)

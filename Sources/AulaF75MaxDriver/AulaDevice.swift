@@ -97,14 +97,16 @@ final class AulaDevice {
 
     func restoreLighting(_ settings: LightingSettings) throws {
         var mode = [UInt8](repeating: 0, count: AulaConstants.commandLength)
-        mode[0] = UInt8(settings.mode)
-        mode[1] = UInt8(settings.red)
-        mode[2] = UInt8(settings.green)
-        mode[3] = UInt8(settings.blue)
-        mode[8] = settings.colorful ? 1 : 0
-        mode[9] = UInt8(settings.brightness)
-        mode[10] = UInt8(settings.speed)
-        mode[11] = UInt8(settings.direction)
+        mode[0] = UInt8(min(max(settings.mode, 0), 31))
+        if mode[0] != 0 {
+            mode[1] = UInt8(clamping: settings.red)
+            mode[2] = UInt8(clamping: settings.green)
+            mode[3] = UInt8(clamping: settings.blue)
+            mode[8] = settings.colorful ? 1 : 0
+            mode[9] = UInt8(min(max(settings.brightness, 1), 5))
+            mode[10] = UInt8(min(max(settings.speed, 1), 5))
+            mode[11] = UInt8(min(max(settings.direction, 0), 3))
+        }
         mode[14] = 0xaa
         mode[15] = 0x55
         try writeLightingMode(mode)

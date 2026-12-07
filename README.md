@@ -62,7 +62,7 @@ Choose the connection for the task you want to perform:
 
 | Connection | Keyboard mode | Available functions |
 | --- | --- | --- |
-| USB data cable | Wired / USB | Upload images and GIFs, sync the clock, remap keys, write macros, apply per-key RGB, run desktop reactive lighting, factory reset |
+| USB data cable | Wired / USB | Upload images and GIFs, sync the clock, remap keys, write macros, change RGB lighting, apply per-key RGB, run desktop reactive lighting, factory reset |
 | 2.4G USB receiver | 2.4G wireless | Read battery level, change RGB lighting, apply per-key RGB, run desktop CPU Load lighting, remap keys and write macros, and configure performance, sleep, and Game Mode |
 
 On Android, connect either accessory through OTG and grant USB access. Open **Home** to check the connection status.

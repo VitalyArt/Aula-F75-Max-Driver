@@ -10,7 +10,7 @@
 "Unknown" = "Неизвестно";
 "Required for clock sync and display upload." = "Нужно для синхронизации часов и загрузки изображения на экран клавиатуры.";
 "Connect the keyboard by USB-C." = "Подключите клавиатуру по USB-C.";
-"Required for battery, RGB and performance." = "Нужно для батареи, RGB-подсветки и настроек отклика.";
+"Required for battery and performance." = "Нужен для проверки заряда батареи и настроек отклика.";
 "Plug in the 2.4G receiver." = "Подключите 2.4G-приёмник.";
 "Battery is unavailable without the dongle." = "Без 2.4G-приёмника заряд недоступен.";
 "Query over the 2.4G dongle." = "Запрос через 2.4G-приёмник.";

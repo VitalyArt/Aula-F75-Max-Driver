@@ -520,7 +520,7 @@ static void update_status_widgets(AulaLinuxUI *ui) {
 
     g_strlcpy(value, L("2.4G receiver connected"), sizeof(value));
     gtk_label_set_text(GTK_LABEL(ui->dongle_value), ui->dongle_count > 0 ? value : L("Not connected"));
-    gtk_label_set_text(GTK_LABEL(ui->dongle_detail), ui->dongle_count > 0 ? L("Required for battery, RGB and performance.") : L("Plug in the 2.4G receiver."));
+    gtk_label_set_text(GTK_LABEL(ui->dongle_detail), ui->dongle_count > 0 ? L("Required for battery and performance.") : L("Plug in the 2.4G receiver."));
 
     gtk_label_set_text(GTK_LABEL(ui->ready_pill), ui->busy ? L("Working…") : (ui->wired_count > 0 || ui->dongle_count > 0) ? L("Ready") : L("Idle"));
     gtk_label_set_text(GTK_LABEL(ui->battery_detail), ui->dongle_count > 0 ? L("Query over the 2.4G dongle.") : L("Battery is unavailable without the dongle."));
@@ -529,7 +529,7 @@ static void update_status_widgets(AulaLinuxUI *ui) {
     gtk_widget_set_sensitive(ui->factory_reset_button, ui->wired_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->upload_image_button, ui->wired_count > 0 && ui->display_bytes != NULL && !ui->busy);
     gtk_widget_set_sensitive(ui->battery_button, ui->dongle_count > 0 && !ui->busy && !ui->reactive_cancel);
-    gtk_widget_set_sensitive(ui->apply_rgb_button, ui->dongle_count > 0 && !ui->busy);
+    gtk_widget_set_sensitive(ui->apply_rgb_button, can_configure_keyboard(ui) && !ui->busy);
     gtk_widget_set_sensitive(ui->apply_performance_button, ui->dongle_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->restore_command_button, ui->dongle_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->game_mode_button, ui->dongle_count > 0 && !ui->busy);
@@ -537,11 +537,11 @@ static void update_status_widgets(AulaLinuxUI *ui) {
     if (ui->controls[5]) gtk_widget_set_sensitive(ui->controls[5], ui->dongle_count > 0 && !ui->busy);
     if (ui->display_slot) gtk_widget_set_sensitive(ui->display_slot, ui->wired_count > 0 && !ui->busy);
     GtkWidget *usb_note = g_object_get_data(G_OBJECT(ui->wired_detail), "requirement-note");
-    GtkWidget *receiver_note = g_object_get_data(G_OBJECT(ui->dongle_detail), "requirement-note");
+    GtkWidget *effects_note = g_object_get_data(G_OBJECT(ui->dongle_detail), "effects-note");
     GtkWidget *performance_note = g_object_get_data(G_OBJECT(ui->dongle_detail), "performance-note");
     GtkWidget *clock = g_object_get_data(G_OBJECT(ui->sync_button), "screen-clock");
     if (usb_note) gtk_widget_set_visible(usb_note, ui->wired_count == 0);
-    if (receiver_note) gtk_widget_set_visible(receiver_note, ui->dongle_count == 0);
+    if (effects_note) gtk_widget_set_visible(effects_note, !can_configure_keyboard(ui));
     if (performance_note) gtk_widget_set_visible(performance_note, ui->dongle_count == 0);
     if (clock) gtk_widget_set_sensitive(clock, ui->wired_count > 0 && !ui->busy);
     update_keymap_controls(ui);
@@ -1144,8 +1144,8 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_box_append(GTK_BOX(pages[1]), lighting_tabs);
     GtkWidget *ordinary_lighting = vbox_new(12);
     gtk_stack_add_titled(GTK_STACK(lighting_tabs), ordinary_lighting, "effects", L("Effects"));
-    GtkWidget *receiver_note=requirement_note("Plug in the 2.4G receiver to use these controls.");
-    gtk_box_append(GTK_BOX(ordinary_lighting),receiver_note);
+    GtkWidget *effects_note=requirement_note("Connect the keyboard by USB-C or through the 2.4G receiver.");
+    gtk_box_append(GTK_BOX(ordinary_lighting),effects_note);
     GtkWidget *lighting_backdrop=vbox_new(12); add_class(lighting_backdrop,"stage-backdrop");
     ui->preview_badge=label_new("Preview · not applied","preview-badge");
     gtk_widget_set_halign(ui->preview_badge,GTK_ALIGN_START);
@@ -1310,7 +1310,7 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_text_view_set_wrap_mode(ui->log_view,GTK_WRAP_WORD_CHAR); ui->log_buffer=gtk_text_view_get_buffer(ui->log_view);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(log_scroll),GTK_WIDGET(ui->log_view)); gtk_box_append(GTK_BOX(pages[8]),log_scroll);
     g_object_set_data(G_OBJECT(ui->wired_detail),"requirement-note",usb_note);
-    g_object_set_data(G_OBJECT(ui->dongle_detail),"requirement-note",receiver_note);
+    g_object_set_data(G_OBJECT(ui->dongle_detail),"effects-note",effects_note);
     g_object_set_data(G_OBJECT(ui->dongle_detail),"performance-note",performance_note);
     g_object_set_data(G_OBJECT(ui->sync_button),"screen-clock",clock_button);
     gtk_list_box_select_row(GTK_LIST_BOX(navigation),gtk_list_box_get_row_at_index(GTK_LIST_BOX(navigation),0));
