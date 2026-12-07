@@ -89,3 +89,23 @@ public struct CPULighting {
         return start + (target - start) * eased
     }
 }
+
+public struct WirelessCPULighting {
+    private var lastStep: Int?
+    private var nextUpdate = 0.0
+
+    public init() {}
+
+    public mutating func nextColor(load: Double, at now: TimeInterval) -> UInt32? {
+        guard load.isFinite, now >= nextUpdate else { return nil }
+        // The receiver's RGB command can persist the setting. Coalesce small
+        // changes and send at most one new color per second.
+        let position = F75MaxLighting.cpuPalettePosition(load: load)
+        let target = Int((position * 14).rounded())
+        let step = lastStep.map { min($0 + 4, max($0 - 4, target)) } ?? target
+        guard step != lastStep else { return nil }
+        lastStep = step
+        nextUpdate = now + 1
+        return F75MaxLighting.cpuColor(palettePosition: Double(step) / 14)
+    }
+}

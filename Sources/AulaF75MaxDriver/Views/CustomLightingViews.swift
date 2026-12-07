@@ -53,7 +53,7 @@ struct ReactiveLightingView: View {
     @State private var mode = ReactiveLightingMode.music
 
     var body: some View {
-        DeviceRequirementNote(.usbCable)
+        DeviceRequirementNote(mode == .music ? .usbCable : .keyboardConfiguration)
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
                 Picker(L10n.text("Reactive Lighting"), selection: $mode) {
@@ -104,8 +104,7 @@ struct ReactiveLightingView: View {
     }
 
     private var canStart: Bool {
-        if #unavailable(macOS 14.2), mode == .music { return false }
-        return model.isKeymapDevicePresent && !model.isWorking
+        return model.canStartReactiveLighting(mode) && !model.isWorking
     }
 }
 

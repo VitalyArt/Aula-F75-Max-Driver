@@ -133,4 +133,32 @@ final class CustomKeyboardSettingsTests: XCTestCase {
         XCTAssertEqual(lighting.nextColor(load: .nan, at: 0.3), 0x28ff00)
         XCTAssertEqual(lighting.nextColor(load: nil, at: 0.6), 0x00ff00)
     }
+
+    func testWirelessCPUCoalescesUpdatesAndGraduallyCrossesThePalette() {
+        var lighting = WirelessCPULighting()
+        XCTAssertNil(lighting.nextColor(load: .nan, at: 0))
+        XCTAssertEqual(lighting.nextColor(load: 0.2, at: 0), 0x00ff00)
+        XCTAssertNil(lighting.nextColor(load: 0.9, at: 0.9))
+        XCTAssertEqual(lighting.nextColor(load: 0.9, at: 1), 0x92ff00)
+        XCTAssertEqual(lighting.nextColor(load: 0.9, at: 2), 0xffdb00)
+        XCTAssertEqual(lighting.nextColor(load: 0.9, at: 3), 0xff4900)
+        XCTAssertEqual(lighting.nextColor(load: 0.9, at: 4), 0xff0000)
+        XCTAssertNil(lighting.nextColor(load: 0.88, at: 5))
+    }
+
+    func testWirelessCPULightingRestoresPerKeyModeAfterFailedUpdate() {
+        let perKey = LightingSettings(mode: 0x80, brightness: 3, speed: 0, direction: 0,
+                                     colorful: false, red: 0, green: 0, blue: 0)
+        var reports: [[UInt8]] = []
+        var colors = [UInt32(0x00ff00)].makeIterator()
+        XCTAssertThrowsError(try AulaWirelessReports.runCPULighting(
+            restore: perKey, brightness: 5, nextColor: { colors.next() }
+        ) { report in
+            reports.append(report)
+            if reports.count == 1 { throw AulaError.hidFailed("test update", -1) }
+        })
+        XCTAssertEqual(reports.map { Array($0.prefix(7)) },
+                       [[0x05, 0x10, 0, 1, 0, 255, 0], [0x05, 0x10, 0, 0x80, 0, 0, 0]])
+        XCTAssertEqual(reports.last?[12], 3)
+    }
 }

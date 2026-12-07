@@ -54,9 +54,9 @@ void aula_linux_append_music(void *buffer,const float *samples,int frames) {
 }
 void aula_linux_release_music_buffer(void *buffer) { (void)buffer; }
 void aula_linux_run_reactive(char *out,int capacity,int mode,int brightness,int speed,int direction,
-    int colorful,int color,void *pcm,int music_brightness,void *context,int (*sample)(void *,double *),
+    int colorful,int color,void *pcm,int brightness_limit,int wireless,void *context,int (*sample)(void *,double *),
     void (*report_signal)(void *,int)) {
-    (void)pcm; (void)music_brightness; (void)report_signal;
+    (void)pcm; (void)brightness_limit; (void)wireless; (void)report_signal;
     (void)mode; (void)brightness; (void)speed; (void)direction; (void)colorful; (void)color;
     double load;
     while (sample(context, &load) == 1) {}
@@ -217,14 +217,27 @@ int main(int argc,char **argv) {
     assert(gtk_widget_get_visible(ui->keymap_note));
     mock_wireless_configuration=1; refresh_status(ui);
     assert(!gtk_widget_get_visible(ui->per_key_note));
-    assert(gtk_widget_get_visible(ui->reactive_note));
+    assert(!gtk_widget_get_visible(ui->reactive_note));
     assert(gtk_widget_get_sensitive(ui->keymap_apply));
     assert(!gtk_widget_get_visible(ui->keymap_note));
     written_keymap_layer=-1;
     start_command(ui,9); wait_command(ui);
     assert(written_keymap_layer==1);
     assert(gtk_widget_get_sensitive(ui->per_key_apply));
+    assert(gtk_widget_get_sensitive(ui->reactive_toggle));
+    toggle_reactive(NULL,ui);
+    assert(ui->reactive_cancel && ui->reactive_wireless);
+    refresh_status(ui);
+    assert(!g_cancellable_is_cancelled(ui->reactive_cancel));
+    mock_wireless_configuration=0; refresh_status(ui);
+    assert(g_cancellable_is_cancelled(ui->reactive_cancel));
+    for(int i=0;ui->reactive_cancel && i<300;i++) pump(10);
+    assert(!ui->reactive_cancel);
+    mock_wireless_configuration=1; refresh_status(ui);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(ui->reactive_source),0);
+    assert(gtk_widget_get_visible(ui->reactive_note));
     assert(!gtk_widget_get_sensitive(ui->reactive_toggle));
+    gtk_combo_box_set_active(GTK_COMBO_BOX(ui->reactive_source),1);
     ui->per_key_brightness=0;
     start_command(ui,10); wait_command(ui);
     assert(ui->per_key_brightness>0);

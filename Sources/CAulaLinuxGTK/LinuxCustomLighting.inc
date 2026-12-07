@@ -1,7 +1,7 @@
 typedef struct {
     GCancellable *cancel;
-    gboolean music, audio_failed;
-    int music_brightness, has_signal;
+    gboolean music, wireless, audio_failed;
+    int brightness_limit, has_signal;
     guint status_timer;
     void *pcm;
     LightingState restore;
@@ -149,7 +149,7 @@ static void reactive_worker(GTask *task, gpointer source, gpointer data, GCancel
     if (ready && !g_cancellable_is_cancelled(job->cancel)) {
         LightingState s = job->restore;
         aula_linux_run_reactive(job->result, sizeof(job->result), s.mode, s.brightness, s.speed,
-            s.direction, s.colorful, s.color, job->pcm, job->music_brightness, job,
+            s.direction, s.colorful, s.color, job->pcm, job->brightness_limit, job->wireless, job,
             reactive_sample, reactive_report_signal);
     } else if (!g_cancellable_is_cancelled(job->cancel)) {
         g_strlcpy(job->result, L("System audio is unavailable. Check PulseAudio or PipeWire."), sizeof(job->result));
@@ -192,12 +192,15 @@ static void toggle_reactive(GtkButton *button, gpointer data) {
     (void)button;
     AulaLinuxUI *ui = data;
     if (ui->reactive_cancel) { g_cancellable_cancel(ui->reactive_cancel); return; }
-    if (ui->busy || ui->keymap_device_count != 1) return;
+    gboolean music = selected_index(ui->reactive_source, 0) == 0;
+    if (ui->busy || (music ? ui->keymap_device_count != 1 : !can_configure_keyboard(ui))) return;
+    ui->reactive_wireless = ui->keymap_device_count != 1;
     ui->reactive_cancel = g_cancellable_new();
     ReactiveJob *job = g_new0(ReactiveJob, 1);
     job->cancel = g_object_ref(ui->reactive_cancel);
-    job->music = selected_index(ui->reactive_source, 0) == 0;
-    job->music_brightness = current_lighting(ui).brightness;
+    job->music = music;
+    job->wireless = ui->reactive_wireless;
+    job->brightness_limit = current_lighting(ui).brightness;
     job->restore = ui->has_applied ? ui->applied : current_lighting(ui);
     if (ui->per_key_brightness > 0)
         job->restore = (LightingState){.mode=0x80, .brightness=ui->per_key_brightness};
@@ -268,16 +271,21 @@ static void save_per_key(AulaLinuxUI *ui) {
 }
 
 static void update_custom_controls(AulaLinuxUI *ui) {
-    if (!ui->per_key_apply) return;
+    if (!ui->reactive_toggle) return;
     gboolean has_selection = FALSE;
     for (int i = 0; i < preview_key_count; i++) has_selection |= ui->key_selected[i];
     gtk_widget_set_sensitive(ui->per_key_set, !ui->busy && has_selection);
     gtk_widget_set_sensitive(ui->per_key_apply, !ui->busy && can_configure_keyboard(ui));
     gtk_widget_set_visible(ui->per_key_note, !can_configure_keyboard(ui));
-    gtk_widget_set_visible(ui->reactive_note, ui->keymap_device_count != 1);
+    gboolean music = selected_index(ui->reactive_source, 0) == 0;
+    gboolean connected = music ? ui->keymap_device_count == 1 : can_configure_keyboard(ui);
+    gtk_label_set_text(GTK_LABEL(ui->reactive_note), L(music
+        ? "Connect exactly one AULA F75 Max by USB-C."
+        : "Connect the keyboard by USB-C or through the 2.4G receiver."));
+    gtk_widget_set_visible(ui->reactive_note, !connected);
     gtk_widget_set_sensitive(ui->reactive_source, !ui->reactive_cancel);
     gtk_widget_set_sensitive(ui->music_brightness_row, !ui->reactive_cancel);
-    gtk_widget_set_sensitive(ui->reactive_toggle, ui->reactive_cancel || (!ui->busy && ui->keymap_device_count == 1));
+    gtk_widget_set_sensitive(ui->reactive_toggle, ui->reactive_cancel || (!ui->busy && connected));
     gtk_button_set_label(GTK_BUTTON(ui->reactive_toggle), L(ui->reactive_cancel ? "Stop" : "Start"));
 }
 
@@ -325,6 +333,7 @@ static void reactive_source_changed(GtkComboBox *combo, gpointer data) {
     gboolean music = gtk_combo_box_get_active(combo) == 0;
     gtk_widget_set_visible(ui->music_brightness_row, music);
     gtk_widget_set_visible(ui->cpu_hint, !music);
+    update_custom_controls(ui);
 }
 
 static void create_custom_lighting(GtkStack *stack, AulaLinuxUI *ui) {

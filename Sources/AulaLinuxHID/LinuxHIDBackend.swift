@@ -217,6 +217,16 @@ public final class LinuxHIDBackend {
         try restoreLighting(device, restore)
     }
 
+    public func runWirelessCPULighting(
+        restore: LightingSettings, brightness: Int, nextColor: () throws -> UInt32?
+    ) throws {
+        let device = try openWirelessConfiguration()
+        defer { hid_close(device) }
+        try AulaWirelessReports.runCPULighting(restore: restore, brightness: brightness, nextColor: nextColor) { report in
+            try writeWirelessConfiguration(device, reports: [report], operation: "CPU lighting")
+        }
+    }
+
     static func isKeymapAcknowledgement(_ report: ArraySlice<UInt8>, for packet: [UInt8]) -> Bool {
         let reply = report.first == 0 ? report.dropFirst() : report
         guard reply.count >= 4 else { return false }

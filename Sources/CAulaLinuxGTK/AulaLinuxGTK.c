@@ -28,7 +28,7 @@ extern void *aula_linux_create_music_buffer(void);
 extern void aula_linux_append_music(void *buffer, const float *samples, int frames);
 extern void aula_linux_release_music_buffer(void *buffer);
 extern void aula_linux_run_reactive(char *out, int capacity, int mode, int brightness, int speed,
-    int direction, int colorful, int color, void *pcm, int music_brightness, void *context,
+    int direction, int colorful, int color, void *pcm, int brightness_limit, int wireless, void *context,
     int (*sample)(void *, double *), void (*report_signal)(void *, int));
 extern void aula_linux_apply_keymap(char *buffer, int capacity, int layer);
 extern void aula_linux_apply_rgb(char *buffer, int capacity, int mode, int brightness, int speed, int direction, int colorful, int color);
@@ -205,7 +205,7 @@ typedef struct {
     GtkWidget *reactive_source, *music_brightness_row, *reactive_status, *reactive_toggle, *reactive_note, *cpu_hint;
     int per_key_brightness, reactive_pending_command;
     uint32_t key_colors[96];
-    gboolean key_selected[96], quit_after_reactive;
+    gboolean key_selected[96], quit_after_reactive, reactive_wireless;
     GCancellable *reactive_cancel;
     int ordinary_actions;
 
@@ -558,7 +558,9 @@ static gboolean refresh_status(AulaLinuxUI *ui) {
     int wired = 0;
     int dongle = 0;
     aula_linux_endpoint_counts(&wired, &dongle, &ui->keymap_device_count, &ui->wireless_configuration_count);
-    if (ui->reactive_cancel && ui->keymap_device_count != 1) g_cancellable_cancel(ui->reactive_cancel);
+    if (ui->reactive_cancel &&
+        (ui->reactive_wireless ? ui->wireless_configuration_count : ui->keymap_device_count) != 1)
+        g_cancellable_cancel(ui->reactive_cancel);
 
     gboolean changed = !ui->has_counts || wired != previous_wired || dongle != previous_dongle;
     ui->has_counts = TRUE;

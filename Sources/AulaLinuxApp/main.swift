@@ -235,7 +235,8 @@ public func aulaLinuxReleaseMusicBuffer(_ buffer: UnsafeMutableRawPointer) {
 public func aulaLinuxRunReactive(
     _ output: UnsafeMutablePointer<CChar>?, _ capacity: Int32, _ mode: Int32, _ brightness: Int32,
     _ speed: Int32, _ direction: Int32, _ colorful: Int32, _ color: Int32,
-    _ pcmBuffer: UnsafeMutableRawPointer?, _ musicBrightness: Int32, _ context: UnsafeMutableRawPointer?,
+    _ pcmBuffer: UnsafeMutableRawPointer?, _ brightnessLimit: Int32, _ wireless: Int32,
+    _ context: UnsafeMutableRawPointer?,
     _ sample: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<Double>?) -> Int32,
     _ reportSignal: @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
 ) {
@@ -244,25 +245,42 @@ public func aulaLinuxRunReactive(
             direction: Int(direction), colorful: colorful != 0, red: Int(color >> 16 & 255),
             green: Int(color >> 8 & 255), blue: Int(color & 255))
         let pcm = pcmBuffer.map { Unmanaged<MusicPCMBuffer>.fromOpaque($0).takeUnretainedValue() }
+        let backend = LinuxHIDBackend()
+        func nextLoad() throws -> Double? {
+            var load = Double.nan
+            switch sample(context, &load) {
+            case 1: return load
+            case 0: return nil
+            default: throw AulaError.openFailed(L10n.text("The reactive lighting source is unavailable."))
+            }
+        }
+        if wireless != 0 {
+            var cpu = WirelessCPULighting()
+            try backend.runWirelessCPULighting(restore: settings, brightness: Int(brightnessLimit)) {
+                while let load = try nextLoad() {
+                    if let color = cpu.nextColor(load: load, at: ProcessInfo.processInfo.systemUptime) {
+                        return color
+                    }
+                }
+                return nil
+            }
+            return L10n.text("Reactive lighting stopped.")
+        }
+
         var music = pcm.map { _ in MusicLighting(sampleRate: 48_000) }
         var cpu = CPULighting()
-        try LinuxHIDBackend().runReactiveLighting(restore: settings) {
-            while true {
-                var load = Double.nan
-                switch sample(context, &load) {
-                case 1:
-                    let now = ProcessInfo.processInfo.systemUptime
-                    if let pcm, let frame = music?.frame(from: pcm, at: now, brightness: Double(musicBrightness) / 5) {
-                        reportSignal(context, frame.hasSignal ? 1 : 0)
-                        return F75MaxLighting.realtimeFrame(colors: frame.colors)
-                    }
-                    if let color = cpu.nextColor(load: load, at: now) {
-                        return F75MaxLighting.realtimeFrame(color: color)
-                    }
-                case 0: return nil
-                default: throw AulaError.openFailed(L10n.text("The reactive lighting source is unavailable."))
+        try backend.runReactiveLighting(restore: settings) {
+            while let load = try nextLoad() {
+                let now = ProcessInfo.processInfo.systemUptime
+                if let pcm, let frame = music?.frame(from: pcm, at: now, brightness: Double(brightnessLimit) / 5) {
+                    reportSignal(context, frame.hasSignal ? 1 : 0)
+                    return F75MaxLighting.realtimeFrame(colors: frame.colors)
+                }
+                if let color = cpu.nextColor(load: load, at: now) {
+                    return F75MaxLighting.realtimeFrame(color: color)
                 }
             }
+            return nil
         }
         return L10n.text("Reactive lighting stopped.")
     }

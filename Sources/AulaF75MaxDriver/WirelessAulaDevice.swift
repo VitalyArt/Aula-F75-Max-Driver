@@ -222,6 +222,17 @@ final class WirelessAulaDevice {
         )
     }
 
+    func runCPULighting(restore: LightingSettings, brightness: Int, nextColor: () -> UInt32?) throws {
+        try validateRawOutput()
+        let input = WirelessReportInput(device: rawDevice)
+        input.start()
+        defer { input.close() }
+        try AulaWirelessReports.runCPULighting(restore: restore, brightness: brightness, nextColor: nextColor) { report in
+            try AulaWirelessReports.writeConfirmed([report], operation: "CPU lighting",
+                                                   send: sendRawReport, waitFor: input.waitFor)
+        }
+    }
+
     func applyKeymap(_ transaction: KeymapTransaction, macros: [KeyboardMacro]?) throws {
         try validateRawOutput()
         let macroReports = try macros.map { try F75MaxMacros.wirelessReports(for: $0) }

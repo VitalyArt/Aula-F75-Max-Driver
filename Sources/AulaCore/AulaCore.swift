@@ -216,6 +216,30 @@ public enum AulaWirelessReports {
         return [mode] + tableReports(command: 0x14, bytes: F75MaxLighting.persistentTable(colors: colors))
     }
 
+    public static func runCPULighting(
+        restore: LightingSettings,
+        brightness: Int,
+        nextColor: () throws -> UInt32?,
+        write: ([UInt8]) throws -> Void
+    ) throws {
+        let restoreReport = rgbLEDReport(
+            mode: restore.mode, brightness: restore.brightness, speed: restore.speed,
+            direction: restore.direction, colorful: restore.colorful ? 1 : 0, color: restore.rgbInteger
+        )
+        var didAttemptUpdate = false
+        do {
+            while let color = try nextColor() {
+                didAttemptUpdate = true
+                try write(rgbLEDReport(mode: 1, brightness: brightness, speed: 3,
+                                       direction: 0, colorful: 0, color: Int(color)))
+            }
+        } catch {
+            if didAttemptUpdate { try? write(restoreReport) }
+            throw error
+        }
+        if didAttemptUpdate { try write(restoreReport) }
+    }
+
     static let chunkLength = 28
 
     static func tableReports(command: UInt8, bytes: [UInt8]) -> [[UInt8]] {

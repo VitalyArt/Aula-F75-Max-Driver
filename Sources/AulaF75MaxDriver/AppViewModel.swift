@@ -78,6 +78,7 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var musicHasSignal = false
     private var reactiveTask: Task<Void, Never>?
     private var reactiveSessionID: UUID?
+    private var reactiveUsesReceiver = false
     private var lastPerKeyBrightness: Int?
 
     private static let macroLibraryKey = "keymap.f75max.macros"
@@ -166,9 +167,19 @@ final class AppViewModel: ObservableObject {
     }
 
     var canConnectKeyboardConfiguration: Bool {
-        isKeymapDevicePresent || wirelessEndpoints.filter {
+        isKeymapDevicePresent || hasWirelessConfigurationReceiver
+    }
+
+    private var hasWirelessConfigurationReceiver: Bool {
+        wirelessEndpoints.filter {
             $0.usagePage == AulaConstants.wirelessRawUsagePage && $0.maxOutputReportSize == 32
         }.count == 1
+    }
+
+    func canStartReactiveLighting(_ mode: ReactiveLightingMode) -> Bool {
+        if mode == .cpu { return canConnectKeyboardConfiguration }
+        if #available(macOS 14.2, *) { return isKeymapDevicePresent }
+        return false
     }
 
     var selectedFileName: String {
@@ -564,70 +575,81 @@ final class AppViewModel: ObservableObject {
     }
 
     func startReactiveLighting(_ mode: ReactiveLightingMode) {
-        guard isKeymapDevicePresent, !isWorking, reactiveTask == nil else { return }
-        if #unavailable(macOS 14.2), mode == .music { return }
+        guard canStartReactiveLighting(mode), !isWorking, reactiveTask == nil else { return }
 
         let id = UUID()
+        let useReceiver = !isKeymapDevicePresent
         let restore = lastAppliedLighting ?? lightingSettings
         let perKeyBrightness = lastPerKeyBrightness
-        let brightness = Double(rgbBrightness) / 5
+        let brightnessLevel = rgbBrightness
+        let brightness = Double(brightnessLevel) / 5
         reactiveSessionID = id
+        reactiveUsesReceiver = useReceiver
         reactiveMode = mode
         musicHasSignal = false
         lightingTransferStatus = nil
         reactiveTask = Task.detached(priority: .utility) { [weak self] in
             do {
-                let device = try AulaDevice.connectForKeymap()
-                let capture = if #available(macOS 14.2, *), mode == .music {
-                    try SystemAudioCapture()
-                } else {
-                    nil as SystemAudioCapture?
-                }
-                try Task.checkCancellation()
-                defer {
-                    do {
-                        if let perKeyBrightness {
-                            try device.restorePerKeyLighting(brightness: perKeyBrightness)
-                        } else {
-                            try device.restoreLighting(restore)
-                        }
-                    } catch {
-                        let message = error.localizedDescription
-                        Task { @MainActor [weak self] in self?.appendLog(message) }
+                if useReceiver {
+                    var wirelessRestore = restore
+                    if let perKeyBrightness {
+                        wirelessRestore = LightingSettings(mode: 0x80, brightness: perKeyBrightness, speed: 0,
+                                                           direction: 0, colorful: false, red: 0, green: 0, blue: 0)
                     }
-                }
-                try device.beginLiveLighting()
-                if #available(macOS 14.2, *), let capture {
-                    var music = MusicLighting(sampleRate: capture.sampleRate)
-                    var hadSignal = false
-                    let clock = ContinuousClock()
-                    while !Task.isCancelled {
-                        let nextFrame = clock.now.advanced(by: .milliseconds(50))
-                        let frame = music.frame(from: capture.pcm, at: ProcessInfo.processInfo.systemUptime,
-                                                brightness: brightness)
-                        if hadSignal != frame.hasSignal {
-                            hadSignal = frame.hasSignal
-                            await self?.updateMusicSignal(frame.hasSignal, for: id)
-                        }
-                        try device.sendLiveFrame(F75MaxLighting.realtimeFrame(colors: frame.colors))
-                        try await clock.sleep(until: nextFrame)
-                    }
+                    try Self.runWirelessCPULighting(restore: wirelessRestore, brightness: brightnessLevel)
                 } else {
-                    var sampler = CPULoadSampler()
-                    var lighting = CPULighting()
-                    let clock = ContinuousClock()
-                    var nextSample = clock.now
-                    while !Task.isCancelled {
-                        let now = clock.now
-                        var load: Double?
-                        if now >= nextSample {
-                            load = sampler.sample()
-                            nextSample = now.advanced(by: .milliseconds(250))
+                    let device = try AulaDevice.connectForKeymap()
+                    let capture = if #available(macOS 14.2, *), mode == .music {
+                        try SystemAudioCapture()
+                    } else {
+                        nil as SystemAudioCapture?
+                    }
+                    try Task.checkCancellation()
+                    defer {
+                        do {
+                            if let perKeyBrightness {
+                                try device.restorePerKeyLighting(brightness: perKeyBrightness)
+                            } else {
+                                try device.restoreLighting(restore)
+                            }
+                        } catch {
+                            let message = error.localizedDescription
+                            Task { @MainActor [weak self] in self?.appendLog(message) }
                         }
-                        if let color = lighting.nextColor(load: load, at: ProcessInfo.processInfo.systemUptime) {
-                            try device.sendLiveFrame(F75MaxLighting.realtimeFrame(color: color))
+                    }
+                    try device.beginLiveLighting()
+                    if #available(macOS 14.2, *), let capture {
+                        var music = MusicLighting(sampleRate: capture.sampleRate)
+                        var hadSignal = false
+                        let clock = ContinuousClock()
+                        while !Task.isCancelled {
+                            let nextFrame = clock.now.advanced(by: .milliseconds(50))
+                            let frame = music.frame(from: capture.pcm, at: ProcessInfo.processInfo.systemUptime,
+                                                    brightness: brightness)
+                            if hadSignal != frame.hasSignal {
+                                hadSignal = frame.hasSignal
+                                await self?.updateMusicSignal(frame.hasSignal, for: id)
+                            }
+                            try device.sendLiveFrame(F75MaxLighting.realtimeFrame(colors: frame.colors))
+                            try await clock.sleep(until: nextFrame)
                         }
-                        try await clock.sleep(until: now.advanced(by: .milliseconds(50)))
+                    } else {
+                        var sampler = CPULoadSampler()
+                        var lighting = CPULighting()
+                        let clock = ContinuousClock()
+                        var nextSample = clock.now
+                        while !Task.isCancelled {
+                            let now = clock.now
+                            var load: Double?
+                            if now >= nextSample {
+                                load = sampler.sample()
+                                nextSample = now.advanced(by: .milliseconds(250))
+                            }
+                            if let color = lighting.nextColor(load: load, at: ProcessInfo.processInfo.systemUptime) {
+                                try device.sendLiveFrame(F75MaxLighting.realtimeFrame(color: color))
+                            }
+                            try await clock.sleep(until: now.advanced(by: .milliseconds(50)))
+                        }
                     }
                 }
             } catch is CancellationError {
@@ -635,6 +657,21 @@ final class AppViewModel: ObservableObject {
                 await self?.reportLightingError(error.localizedDescription, for: id)
             }
             await self?.finishReactiveLighting(id)
+        }
+    }
+
+    private nonisolated static func runWirelessCPULighting(restore: LightingSettings, brightness: Int) throws {
+        var sampler = CPULoadSampler()
+        var lighting = WirelessCPULighting()
+        try WirelessAulaDevice.connectForConfiguration().runCPULighting(restore: restore, brightness: brightness) {
+            while !Task.isCancelled {
+                if let load = sampler.sample(),
+                   let color = lighting.nextColor(load: load, at: ProcessInfo.processInfo.systemUptime) {
+                    return color
+                }
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+            return nil
         }
     }
 
@@ -653,6 +690,7 @@ final class AppViewModel: ObservableObject {
         guard reactiveSessionID == id else { return }
         reactiveTask = nil
         reactiveSessionID = nil
+        reactiveUsesReceiver = false
         reactiveMode = nil
         musicHasSignal = false
     }
@@ -748,7 +786,9 @@ final class AppViewModel: ObservableObject {
         let wasDonglePresent = isDonglePresent
         endpoints = AulaDevice.scanEndpoints()
         wirelessEndpoints = WirelessAulaDevice.scanEndpoints()
-        if !isKeymapDevicePresent { reactiveTask?.cancel() }
+        if !(reactiveUsesReceiver ? hasWirelessConfigurationReceiver : isKeymapDevicePresent) {
+            reactiveTask?.cancel()
+        }
         launchAtLoginEnabled = LaunchAtLogin.isEnabled
 
         let snapshot = DeviceEndpointSnapshot(
@@ -817,7 +857,7 @@ final class AppViewModel: ObservableObject {
     }
 
     private func requestBattery(logActivity: Bool) {
-        guard !isWorking else {
+        guard !isWorking, !reactiveUsesReceiver else {
             if logActivity {
                 appendLog(L10n.text("Another operation is already running."))
             }
