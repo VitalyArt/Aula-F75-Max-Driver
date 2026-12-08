@@ -146,7 +146,7 @@ python3 -m http.server --directory build/site
 
 Open http://localhost:8000 in a browser. The build replaces only `build/site/`, copies all website files (including hidden files), and adds the shared icon as `assets/app-icon.png`. Preview the built directory so the icon is available. Generated copies should not be committed.
 
-The [Pages workflow](../.github/workflows/pages.yml) builds and publishes only `build/site/` on pushes to `main` or `master` and supports manual dispatch. Developer documentation and plans are excluded; public page and asset URLs remain unchanged.
+The [Pages workflow](../.github/workflows/pages.yml) builds and publishes `build/site/`. Automatic deployment runs after a tagged release is published. To deploy manually after pushing to `main`, open **Actions → Pages → Run workflow**, select `main`, and leave `release_tag` empty. Developer documentation and plans are excluded. Public page and asset URLs remain unchanged.
 
 The [build workflow](../.github/workflows/build.yml) builds the macOS DMG, Linux DEB, and Android debug APK and runs Android tests on pushes and pull requests. Tagged builds also produce the signed Android release APK and create or update a GitHub release. The workflow also runs portable Swift tests and Linux UI checks.
 

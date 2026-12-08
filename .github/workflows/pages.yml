@@ -1,10 +1,6 @@
 name: Pages
 
 on:
-  push:
-    branches:
-      - main
-      - master
   workflow_dispatch:
     inputs:
       release_tag:
