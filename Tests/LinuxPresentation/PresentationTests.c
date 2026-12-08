@@ -33,7 +33,7 @@ static gboolean fail_rgb;
 static const unsigned char *expected_upload;
 static int expected_length;
 void aula_linux_refresh(char *b,int n) { g_strlcpy(b,"Mock HID endpoints",n); }
-void aula_linux_query_battery(char *b,int n) { g_strlcpy(b,"Battery: 80%.",n); }
+void aula_linux_query_battery(char *b,int n,int *percent) { *percent=80; g_strlcpy(b,"Battery: 80%.",n); }
 void aula_linux_sync_time(char *b,int n) { g_strlcpy(b,"Clock synced",n); }
 void aula_linux_factory_reset(char *b,int n) { g_strlcpy(b,"Reset",n); }
 void aula_linux_upload_display(char *b,int n,const unsigned char *bytes,int length,int slot,void *context) {
@@ -233,6 +233,25 @@ int main(int argc,char **argv) {
     assert(!gtk_widget_get_visible(ui->reactive_note));
     assert(gtk_widget_get_sensitive(ui->keymap_apply));
     assert(!gtk_widget_get_visible(ui->keymap_note));
+    ui->bluetooth_connected=TRUE;
+    ui->bluetooth_battery_percent=73;
+    update_status_widgets(ui);
+    assert(!receiver_connected(ui) && !can_configure_keyboard(ui));
+    assert(!gtk_widget_get_sensitive(ui->apply_rgb_button));
+    assert(!gtk_widget_get_sensitive(ui->apply_performance_button));
+    assert(!gtk_widget_get_sensitive(ui->game_mode_button));
+    assert(!gtk_widget_get_sensitive(ui->keymap_apply));
+    assert(!gtk_widget_get_sensitive(ui->reactive_toggle));
+    assert(!strcmp(gtk_label_get_text(GTK_LABEL(ui->battery_value)),"73%"));
+    assert(!tray_find_item(ui->tray->menu,TRAY_RECEIVER));
+    start_command(ui,4);
+    start_command(ui,5);
+    assert(!ui->busy);
+    mock_keymap=1; refresh_status(ui);
+    assert(can_configure_keyboard(ui) && gtk_widget_get_sensitive(ui->apply_rgb_button));
+    assert(!gtk_widget_get_sensitive(ui->apply_performance_button));
+    mock_keymap=0; ui->bluetooth_connected=FALSE; refresh_status(ui);
+    assert(receiver_connected(ui) && can_configure_keyboard(ui));
     written_keymap_layer=-1;
     start_command(ui,9); wait_command(ui);
     assert(written_keymap_layer==1);
@@ -343,6 +362,42 @@ int main(int argc,char **argv) {
     choose_page(ui,2); record_animation(ui,"screen-gif.mp4");
     choose_page(ui,1); gtk_window_set_default_size(window,820,560); screenshot(ui,"lighting-narrow.png");
     g_object_set(gtk_settings_get_default(),"gtk-application-prefer-dark-theme",TRUE,NULL); screenshot(ui,"lighting-dark.png");
+
+    // Tray commands share the window's confirmed state and still run while hidden.
+    assert(tray_bluetooth_name("AULA F75 Max-1") && tray_bluetooth_name("AULA F75Max-3"));
+    assert(!tray_bluetooth_name("AULA F75") && !tray_bluetooth_name("AULA F75 Max-4"));
+    ui->tray->available=TRUE;
+    gtk_window_close(window);
+    assert(!ui->closed && !gtk_widget_get_visible(GTK_WIDGET(window)));
+    tray_activate_item(ui,TRAY_PROFILE); wait_command(ui);
+    assert(ui->selected_profile==0 && lighting_equal(ui->applied,current_lighting(ui)));
+    int original_mode=ui->applied.mode;
+    fail_rgb=TRUE; tray_activate_item(ui,TRAY_LEVEL+2); wait_command(ui);
+    assert(ui->tray_lighting_error && ui->applied.brightness==4 && current_lighting(ui).brightness==4);
+    fail_rgb=FALSE; tray_activate_item(ui,TRAY_LEVEL+2); wait_command(ui);
+    assert(!ui->tray_lighting_error && ui->applied.mode==original_mode && ui->applied.brightness==2);
+    tray_activate_item(ui,TRAY_TOGGLE); wait_command(ui);
+    assert(ui->applied.mode==0);
+    tray_activate_item(ui,TRAY_TOGGLE); wait_command(ui);
+    assert(ui->applied.mode==original_mode && ui->applied.brightness==2);
+    tray_activate_item(ui,TRAY_OPEN);
+    assert(gtk_widget_get_visible(GTK_WIDGET(window)));
+    start_command(ui,10); wait_command(ui);
+    tray_activate_item(ui,TRAY_LEVEL+3); wait_command(ui);
+    assert(ui->per_key_brightness==3 && ui->applied.mode==original_mode);
+    toggle_reactive(NULL,ui);
+    assert(ui->reactive_cancel);
+    g_autoptr(GVariant) brightness_item=tray_find_item(ui->tray->menu,TRAY_BRIGHTNESS);
+    g_autoptr(GVariant) brightness_properties=g_variant_get_child_value(brightness_item,1);
+    gboolean brightness_enabled=TRUE;
+    assert(g_variant_lookup(brightness_properties,"enabled","b",&brightness_enabled) && !brightness_enabled);
+    gtk_window_close(window);
+    tray_activate_item(ui,TRAY_STOP);
+    for(int i=0;ui->reactive_cancel && i<300;i++) pump(10);
+    assert(!ui->reactive_cancel && !ui->closed && !gtk_widget_get_visible(GTK_WIDGET(window)));
+    tray_activate_item(ui,TRAY_OPEN);
+    ui->tray->available=FALSE;
+
     for(int i=2;i>=0;i--) assert(aula_profiles(4,i,NULL,v,name,sizeof(name))==i);
     assert(aula_profiles(0,-1,NULL,v,name,sizeof(name))==0);
     // Closing while preparation is running must not touch destroyed widgets.

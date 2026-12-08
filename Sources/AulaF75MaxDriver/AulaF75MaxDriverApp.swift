@@ -9,8 +9,9 @@ struct AulaF75MaxDriverApp: App {
     @StateObject private var profiles = LightingProfileStore()
 
     var body: some Scene {
-        WindowGroup(id: "main") {
+        Window("Aula F75 Max Driver", id: "main") {
             ContentView()
+                .background(MainWindowObserver { appDelegate.observeMainWindow($0) })
                 .safeAreaInset(edge: .top, spacing: 0) { UpdateBanner() }
                 .task {
                     appDelegate.model = model
@@ -33,12 +34,45 @@ struct AulaF75MaxDriverApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1040, height: 700)
         .windowResizability(.contentMinSize)
+
+        MenuBarExtra("Aula F75 Max Driver", systemImage: "keyboard") {
+            TrayMenu(model: model, profiles: profiles, openMainWindow: appDelegate.openMainWindow)
+        }
     }
 }
 
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: AppViewModel?
+    private weak var mainWindow: NSWindow?
+
+    func observeMainWindow(_ window: NSWindow) {
+        guard mainWindow !== window else { return }
+        mainWindow = window
+        NSApp.setActivationPolicy(.regular)
+        NotificationCenter.default.addObserver(self, selector: #selector(mainWindowWillClose),
+                                               name: NSWindow.willCloseNotification, object: window)
+    }
+
+    func openMainWindow(_ open: OpenWindowAction) {
+        NSApp.setActivationPolicy(.regular)
+        if let mainWindow {
+            if mainWindow.isMiniaturized { mainWindow.deminiaturize(nil) }
+            mainWindow.makeKeyAndOrderFront(nil)
+        } else {
+            open(id: "main")
+        }
+        NSApp.activate()
+    }
+
+    @objc private func mainWindowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === mainWindow else { return }
+        NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
+        mainWindow = nil
+        Task { @MainActor [weak self] in
+            if self?.mainWindow == nil { NSApp.setActivationPolicy(.accessory) }
+        }
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
@@ -49,5 +83,33 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+}
+
+private struct MainWindowObserver: NSViewRepresentable {
+    var onAttach: @MainActor (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> ObserverView {
+        ObserverView(onAttach: onAttach)
+    }
+
+    func updateNSView(_ view: ObserverView, context: Context) {
+        view.onAttach = onAttach
+    }
+
+    final class ObserverView: NSView {
+        var onAttach: @MainActor (NSWindow) -> Void
+
+        init(onAttach: @escaping @MainActor (NSWindow) -> Void) {
+            self.onAttach = onAttach
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { onAttach(window) }
+        }
     }
 }

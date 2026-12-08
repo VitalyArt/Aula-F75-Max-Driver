@@ -11,16 +11,17 @@ public final class LinuxHIDBackend {
     }
 
     public func scanEndpoints() -> [HIDEndpointInfo] {
-        scan(vendorID: AulaConstants.wiredVendorID, productID: AulaConstants.wiredProductID) +
-            scan(vendorID: AulaConstants.dongleVendorID, productID: AulaConstants.dongleProductID)
+        scanWiredEndpoints() + scanDongleEndpoints()
     }
 
     public func scanWiredEndpoints() -> [HIDEndpointInfo] {
         scan(vendorID: AulaConstants.wiredVendorID, productID: AulaConstants.wiredProductID)
+            .filter { $0.transport == "USB" }
     }
 
     public func scanDongleEndpoints() -> [HIDEndpointInfo] {
         scan(vendorID: AulaConstants.dongleVendorID, productID: AulaConstants.dongleProductID)
+            .filter { $0.transport == "USB" }
     }
 
     public static func isKeymapEndpoint(_ endpoint: HIDEndpointInfo) -> Bool {
@@ -372,13 +373,28 @@ public final class LinuxHIDBackend {
     }
 
     public func applyRGB(mode: Int, brightness: Int, speed: Int, direction: Int, colorful: Bool, color: Int) throws {
+        let brightness = min(max(brightness, 1), 5)
         let wired = scanWiredEndpoints().filter(Self.isKeymapEndpoint)
+        if mode == 0x80 {
+            if wired.count == 1, let endpoint = wired.first {
+                let device = try open(path: endpoint.id, label: "wired configuration")
+                defer { hid_close(device) }
+                try restoreLighting(device, LightingSettings(mode: mode, brightness: brightness, speed: 0,
+                    direction: 0, colorful: false, red: 0, green: 0, blue: 0))
+            } else {
+                let device = try openWirelessConfiguration()
+                defer { hid_close(device) }
+                let report = AulaWirelessReports.perKeyModeReport(brightness: brightness)
+                try writeWirelessConfiguration(device, reports: [report], operation: "per-key brightness")
+            }
+            return
+        }
         if wired.count == 1, let endpoint = wired.first {
             let device = try open(path: endpoint.id, label: "wired configuration")
             defer { hid_close(device) }
             let color = min(max(color, 0), 0xffffff)
             try restoreLighting(device, LightingSettings(
-                mode: min(max(mode, 0), 31), brightness: min(max(brightness, 1), 5),
+                mode: min(max(mode, 0), 31), brightness: brightness,
                 speed: min(max(speed, 1), 5), direction: min(max(direction, 0), 3), colorful: colorful,
                 red: (color >> 16) & 0xff, green: (color >> 8) & 0xff, blue: color & 0xff
             ))
@@ -394,7 +410,7 @@ public final class LinuxHIDBackend {
             device,
             AulaWirelessReports.rgbLEDReport(
                 mode: min(max(mode, 0), 31),
-                brightness: min(max(brightness, 1), 5),
+                brightness: brightness,
                 speed: min(max(speed, 1), 5),
                 direction: min(max(direction, 0), 3),
                 colorful: colorful ? 1 : 0,

@@ -146,6 +146,14 @@ public enum F75MaxKeymap {
         return normalized == "aulaf75max"
     }
 
+    public static func matchesBluetoothProduct(_ name: String) -> Bool {
+        let normalized = name.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }
+        switch normalized {
+        case "aulaf75max", "aulaf75max1", "aulaf75max2", "aulaf75max3": return true
+        default: return false
+        }
+    }
+
     public static func index(for keyID: String) -> Int? { keys[keyID]?.index }
     public static func usage(for keyID: String) -> UInt8? { keys[keyID]?.usage }
 

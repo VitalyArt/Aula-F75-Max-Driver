@@ -566,7 +566,8 @@ final class AulaDevice {
 
         let matching: [String: Any] = [
             kIOHIDVendorIDKey: AulaConstants.wiredVendorID,
-            kIOHIDProductIDKey: AulaConstants.wiredProductID
+            kIOHIDProductIDKey: AulaConstants.wiredProductID,
+            kIOHIDTransportKey: "USB"
         ]
         IOHIDManagerSetDeviceMatching(manager, matching as CFDictionary)
         _ = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))

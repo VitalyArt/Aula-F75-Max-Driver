@@ -176,7 +176,8 @@ static void reactive_ready(GObject *object, GAsyncResult *result, gpointer data)
         g_application_quit(G_APPLICATION(ui->app));
     } else if (pending) {
         start_command(ui, pending);
-    } else if (!gtk_widget_get_visible(GTK_WIDGET(ui->window))) {
+    } else if (!tray_available(ui) && !gtk_widget_get_visible(GTK_WIDGET(ui->window))) {
+        mark_window_closed(ui);
         gtk_window_destroy(ui->window);
     }
     g_application_release(G_APPLICATION(ui->app));
@@ -195,6 +196,7 @@ static void toggle_reactive(GtkButton *button, gpointer data) {
     gboolean music = selected_index(ui->reactive_source, 0) == 0;
     if (ui->busy || (music ? ui->keymap_device_count != 1 : !can_configure_keyboard(ui))) return;
     ui->reactive_wireless = ui->keymap_device_count != 1;
+    ui->reactive_music = music;
     ui->reactive_cancel = g_cancellable_new();
     ReactiveJob *job = g_new0(ReactiveJob, 1);
     job->cancel = g_object_ref(ui->reactive_cancel);

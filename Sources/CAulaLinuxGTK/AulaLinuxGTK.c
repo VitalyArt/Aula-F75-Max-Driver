@@ -17,7 +17,7 @@
 #endif
 
 extern void aula_linux_refresh(char *buffer, int capacity);
-extern void aula_linux_query_battery(char *buffer, int capacity);
+extern void aula_linux_query_battery(char *buffer, int capacity, int *percent);
 extern void aula_linux_sync_time(char *buffer, int capacity);
 extern void aula_linux_factory_reset(char *buffer, int capacity);
 extern void aula_linux_upload_display(char *buffer, int capacity, const unsigned char *bytes, int length, int slot, void *context);
@@ -152,11 +152,16 @@ void aula_linux_store_language(const char *language_code) {
 typedef struct { int mode, brightness, speed, direction, colorful, color; } LightingState;
 typedef struct { double x, y, zoom; } PhotoCrop;
 typedef struct { int x, y, side; } CropBounds;
+typedef struct LinuxTray LinuxTray;
 
 typedef struct {
     GtkStack *stack;
     GtkListBox *navigation;
     LightingState applied, launch;
+    LightingState lighting_before_off;
+    gboolean has_lighting_before_off;
+    char *tray_lighting_error;
+    LinuxTray *tray;
     gboolean has_applied, loading_controls, busy, closed;
     GtkWidget *home_stage, *lighting_stage, *screen_stage, *effect_flow;
     GtkWidget *preview_badge, *revert_button, *profiles_flow, *home_profiles;
@@ -165,6 +170,7 @@ typedef struct {
     GtkTextView *log_view;
     GtkWidget *controls[7];
     int selected_profile, profile_count, log_entries;
+    GPtrArray *profile_names;
     LightingState selected_profile_settings;
     gboolean has_profile_settings;
     GBytes *display_bytes;
@@ -207,7 +213,7 @@ typedef struct {
     GtkWidget *reactive_status, *reactive_toggle, *reactive_note, *cpu_hint;
     int per_key_brightness, reactive_pending_command;
     uint32_t key_colors[96];
-    gboolean key_selected[96], quit_after_reactive, reactive_wireless;
+    gboolean key_selected[96], quit_after_reactive, reactive_wireless, reactive_music;
     GCancellable *reactive_cancel;
     int ordinary_actions;
 
@@ -230,6 +236,8 @@ typedef struct {
     int keymap_device_count;
     int wireless_configuration_count;
     int battery_percent;
+    gboolean bluetooth_connected;
+    int bluetooth_battery_percent;
     gint64 last_battery_query_usec;
     guint refresh_timer_id;
 
@@ -237,8 +245,19 @@ typedef struct {
     GtkTextBuffer *log_buffer;
 } AulaLinuxUI;
 
+static void tray_free(LinuxTray *tray);
+
+static void mark_window_closed(AulaLinuxUI *ui) {
+    ui->closed = TRUE;
+    g_clear_pointer(&ui->tray, tray_free);
+}
+
+static gboolean receiver_connected(const AulaLinuxUI *ui) {
+    return !ui->bluetooth_connected && ui->dongle_count > 0;
+}
+
 static gboolean can_configure_keyboard(const AulaLinuxUI *ui) {
-    return ui->keymap_device_count == 1 || ui->wireless_configuration_count == 1;
+    return ui->keymap_device_count == 1 || (!ui->bluetooth_connected && ui->wireless_configuration_count == 1);
 }
 
 static const char *rgb_modes[] = {
@@ -313,7 +332,8 @@ static void on_language_changed(GtkComboBox *combo, gpointer user_data) {
     aula_linux_configure_language(language_code_for_index(index), result, (int)sizeof(result));
     g_application_hold(G_APPLICATION(ui->app));
     g_idle_add(relaunch_app_idle, g_object_ref(ui->app));
-    gtk_window_close(GTK_WINDOW(ui->window));
+    mark_window_closed(ui);
+    gtk_window_destroy(ui->window);
 }
 
 static const char *localized(const char *key) {
@@ -480,6 +500,9 @@ static void update_keymap_controls(AulaLinuxUI *ui);
 static void update_custom_controls(AulaLinuxUI *ui);
 static gboolean selected_photo(AulaLinuxUI *ui);
 static void confirm_reset(GtkButton *button, gpointer data);
+static gboolean tray_available(AulaLinuxUI *ui);
+static void tray_refresh(AulaLinuxUI *ui);
+static void tray_read_bluetooth_battery(AulaLinuxUI *ui, gboolean force);
 
 static void append_log(AulaLinuxUI *ui, const char *message) {
     gtk_label_set_text(GTK_LABEL(ui->status_message), message);
@@ -518,23 +541,32 @@ static void update_status_widgets(AulaLinuxUI *ui) {
     gtk_label_set_text(GTK_LABEL(ui->wired_value), ui->wired_count > 0 ? value : L("Not connected"));
     gtk_label_set_text(GTK_LABEL(ui->wired_detail), ui->wired_count > 0 ? L("Ready for wired operations") : L("Connect the keyboard by USB-C."));
 
-    g_strlcpy(value, L("2.4G receiver connected"), sizeof(value));
-    gtk_label_set_text(GTK_LABEL(ui->dongle_value), ui->dongle_count > 0 ? value : L("Not connected"));
-    gtk_label_set_text(GTK_LABEL(ui->dongle_detail), ui->dongle_count > 0 ? L("Required for battery and performance.") : L("Plug in the 2.4G receiver."));
+    gboolean receiver = receiver_connected(ui);
+    const char *wireless = ui->bluetooth_connected ? L("Bluetooth connected") :
+        receiver ? L("2.4G receiver connected") : L("Not connected");
+    gtk_label_set_text(GTK_LABEL(ui->dongle_value), wireless);
+    gtk_label_set_text(GTK_LABEL(ui->dongle_detail), ui->bluetooth_connected ? L("Switch to 2.4G to use performance settings.") :
+        receiver ? L("Required for battery and performance.") : L("Plug in the 2.4G receiver."));
 
-    gtk_label_set_text(GTK_LABEL(ui->ready_pill), ui->busy ? L("Working…") : (ui->wired_count > 0 || ui->dongle_count > 0) ? L("Ready") : L("Idle"));
-    gtk_label_set_text(GTK_LABEL(ui->battery_detail), ui->dongle_count > 0 ? L("Query over the 2.4G dongle.") : L("Battery is unavailable without the dongle."));
+    gtk_label_set_text(GTK_LABEL(ui->ready_pill), ui->busy ? L("Working…") :
+        (ui->wired_count > 0 || receiver || ui->bluetooth_connected) ? L("Ready") : L("Idle"));
+    gtk_label_set_text(GTK_LABEL(ui->battery_detail), ui->bluetooth_connected ? L("Read over Bluetooth.") :
+        receiver ? L("Query over the 2.4G dongle.") : L("No battery data"));
+    int percent = ui->bluetooth_connected ? ui->bluetooth_battery_percent : ui->battery_percent;
+    g_snprintf(value, sizeof(value), "%d%%", percent);
+    gtk_label_set_text(GTK_LABEL(ui->battery_value), percent >= 0 ? value : L("Unknown"));
 
     gtk_widget_set_sensitive(ui->sync_button, ui->wired_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->factory_reset_button, ui->wired_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->upload_image_button, ui->wired_count > 0 && ui->display_bytes != NULL && !ui->busy);
-    gtk_widget_set_sensitive(ui->battery_button, ui->dongle_count > 0 && !ui->busy && !ui->reactive_cancel);
+    gtk_widget_set_sensitive(ui->battery_button,
+        ui->bluetooth_connected || (receiver && !ui->busy && !ui->reactive_cancel));
     gtk_widget_set_sensitive(ui->apply_rgb_button, can_configure_keyboard(ui) && !ui->busy);
-    gtk_widget_set_sensitive(ui->apply_performance_button, ui->dongle_count > 0 && !ui->busy);
-    gtk_widget_set_sensitive(ui->restore_command_button, ui->dongle_count > 0 && !ui->busy);
-    gtk_widget_set_sensitive(ui->game_mode_button, ui->dongle_count > 0 && !ui->busy);
-    if (ui->controls[4]) gtk_widget_set_sensitive(ui->controls[4], ui->dongle_count > 0 && !ui->busy);
-    if (ui->controls[5]) gtk_widget_set_sensitive(ui->controls[5], ui->dongle_count > 0 && !ui->busy);
+    gtk_widget_set_sensitive(ui->apply_performance_button, receiver && !ui->busy);
+    gtk_widget_set_sensitive(ui->restore_command_button, receiver && !ui->busy);
+    gtk_widget_set_sensitive(ui->game_mode_button, receiver && !ui->busy);
+    if (ui->controls[4]) gtk_widget_set_sensitive(ui->controls[4], receiver && !ui->busy);
+    if (ui->controls[5]) gtk_widget_set_sensitive(ui->controls[5], receiver && !ui->busy);
     if (ui->display_slot) gtk_widget_set_sensitive(ui->display_slot, ui->wired_count > 0 && !ui->busy);
     GtkWidget *usb_note = g_object_get_data(G_OBJECT(ui->wired_detail), "requirement-note");
     GtkWidget *effects_note = g_object_get_data(G_OBJECT(ui->dongle_detail), "effects-note");
@@ -542,10 +574,11 @@ static void update_status_widgets(AulaLinuxUI *ui) {
     GtkWidget *clock = g_object_get_data(G_OBJECT(ui->sync_button), "screen-clock");
     if (usb_note) gtk_widget_set_visible(usb_note, ui->wired_count == 0);
     if (effects_note) gtk_widget_set_visible(effects_note, !can_configure_keyboard(ui));
-    if (performance_note) gtk_widget_set_visible(performance_note, ui->dongle_count == 0);
+    if (performance_note) gtk_widget_set_visible(performance_note, !receiver);
     if (clock) gtk_widget_set_sensitive(clock, ui->wired_count > 0 && !ui->busy);
     update_keymap_controls(ui);
     update_custom_controls(ui);
+    tray_refresh(ui);
     if (ui->crop_button) {
         gtk_widget_set_sensitive(ui->crop_button, !ui->busy && selected_photo(ui));
         gtk_widget_set_visible(ui->clear_crop_button, ui->photo_crop.zoom > 0);
@@ -561,7 +594,8 @@ static gboolean refresh_status(AulaLinuxUI *ui) {
     int dongle = 0;
     aula_linux_endpoint_counts(&wired, &dongle, &ui->keymap_device_count, &ui->wireless_configuration_count);
     if (ui->reactive_cancel &&
-        (ui->reactive_wireless ? ui->wireless_configuration_count : ui->keymap_device_count) != 1)
+        (ui->reactive_wireless ? ui->bluetooth_connected || ui->wireless_configuration_count != 1 :
+                                 ui->keymap_device_count != 1))
         g_cancellable_cancel(ui->reactive_cancel);
 
     gboolean changed = !ui->has_counts || wired != previous_wired || dongle != previous_dongle;
@@ -591,7 +625,11 @@ static void refresh_endpoints(AulaLinuxUI *ui, gboolean log_result) {
 
 static gboolean query_battery(AulaLinuxUI *ui, gboolean log_result) {
     (void)log_result;
-    if (ui->busy || ui->reactive_cancel || ui->dongle_count <= 0) return FALSE;
+    if (ui->bluetooth_connected) {
+        tray_read_bluetooth_battery(ui, TRUE);
+        return TRUE;
+    }
+    if (ui->busy || ui->reactive_cancel || !receiver_connected(ui)) return FALSE;
     start_command(ui, 8);
     return TRUE;
 }
@@ -599,6 +637,7 @@ static gboolean query_battery(AulaLinuxUI *ui, gboolean log_result) {
 static gboolean poll_devices(gpointer user_data) {
     AulaLinuxUI *ui = (AulaLinuxUI *)user_data;
     if (ui->closed) { ui->refresh_timer_id = 0; return G_SOURCE_REMOVE; }
+    tray_read_bluetooth_battery(ui, FALSE);
     if (ui->busy) return G_SOURCE_CONTINUE;
     int previous_dongle = ui->dongle_count;
     gboolean changed = refresh_status(ui);
@@ -618,9 +657,9 @@ static gboolean poll_devices(gpointer user_data) {
         append_log(ui, message);
     }
 
-    if (ui->dongle_count > 0 && previous_dongle == 0) {
+    if (receiver_connected(ui) && previous_dongle == 0) {
         query_battery(ui, TRUE);
-    } else if (ui->dongle_count > 0 && g_get_monotonic_time() - ui->last_battery_query_usec > 300 * G_USEC_PER_SEC) {
+    } else if (receiver_connected(ui) && g_get_monotonic_time() - ui->last_battery_query_usec > 300 * G_USEC_PER_SEC) {
         query_battery(ui, FALSE);
     }
 
@@ -975,8 +1014,11 @@ static void destroy_ui(gpointer data) {
         ui->refresh_timer_id = 0;
     }
     if (ui->animation_timer) g_source_remove(ui->animation_timer);
+    tray_free(ui->tray);
+    g_free(ui->tray_lighting_error);
     g_clear_pointer(&ui->display_bytes, g_bytes_unref);
     g_clear_pointer(&ui->display_frames, g_ptr_array_unref);
+    g_clear_pointer(&ui->profile_names, g_ptr_array_unref);
     g_free(ui->selected_image_path);
     g_free(ui);
 }
@@ -1010,6 +1052,7 @@ static GtkWidget *requirement_note(const char *text) {
 #include "LinuxPresentation.inc"
 #include "LinuxPhotoCrop.inc"
 #include "LinuxCustomLighting.inc"
+#include "LinuxTray.inc"
 #include "KeyboardGuide.inc"
 #include "LinuxKeymap.inc"
 
@@ -1036,7 +1079,7 @@ static void activate(GtkApplication *app, gpointer user_data) {
     }
     install_css(); install_icon_search_path();
     AulaLinuxUI *ui=g_new0(AulaLinuxUI,1);
-    ui->battery_percent=-1; ui->selected_profile=-1;
+    ui->battery_percent=-1; ui->bluetooth_battery_percent=-1; ui->selected_profile=-1;
     ui->animation_start=g_get_monotonic_time();
     GtkWidget *window=gtk_application_window_new(app);
     ui->app=app; ui->window=GTK_WINDOW(window);
@@ -1113,7 +1156,7 @@ static void activate(GtkApplication *app, gpointer user_data) {
     GtkWidget *connections=vbox_new(4);
     gtk_box_append(GTK_BOX(status),connections);
     gtk_box_append(GTK_BOX(connections),make_status_card("Wired USB","network-wired-symbolic",&ui->wired_value,&ui->wired_detail));
-    gtk_box_append(GTK_BOX(connections),make_status_card("2.4G Receiver","network-wireless-symbolic",&ui->dongle_value,&ui->dongle_detail));
+    gtk_box_append(GTK_BOX(connections),make_status_card("Wireless","network-wireless-symbolic",&ui->dongle_value,&ui->dongle_detail));
     GtkWidget *battery=make_status_card("Battery","battery-good-symbolic",&ui->battery_value,&ui->battery_detail);
     ui->battery_button=make_button("Refresh battery","view-refresh-symbolic");
     g_signal_connect(ui->battery_button,"clicked",G_CALLBACK(on_battery_clicked),ui);
@@ -1319,6 +1362,7 @@ static void activate(GtkApplication *app, gpointer user_data) {
     ui->animation_timer=g_timeout_add(50,animate_previews,ui);
     ui->refresh_timer_id=g_timeout_add_seconds(2,poll_devices,ui);
     g_object_set_data_full(G_OBJECT(window),"aula-ui",ui,destroy_ui);
+    tray_start(ui);
     gtk_window_present(ui->window);
 }
 

@@ -22,11 +22,15 @@ public func aulaLinuxRefresh(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity:
 }
 
 @_cdecl("aula_linux_query_battery")
-public func aulaLinuxQueryBattery(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int32) {
+public func aulaLinuxQueryBattery(
+    _ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int32, _ percent: UnsafeMutablePointer<Int32>?
+) {
+    percent?.pointee = -1
     writeResult(buffer, capacity) {
         let backend = LinuxHIDBackend()
-        if let percent = try backend.queryBattery() {
-            return L10n.format("Battery: %d%%.", percent)
+        if let reading = try backend.queryBattery() {
+            percent?.pointee = Int32(reading)
+            return L10n.format("Battery: %d%%.", reading)
         }
         return L10n.text("Battery query sent, but no percentage report was received.")
     }
@@ -84,7 +88,7 @@ public func aulaLinuxEndpointCounts(
     let backend = LinuxHIDBackend()
     let endpoints = backend.scanEndpoints()
     wired?.pointee = Int32(endpoints.filter { $0.vendorID == AulaConstants.wiredVendorID && $0.productID == AulaConstants.wiredProductID }.count)
-    dongle?.pointee = Int32(endpoints.filter { $0.vendorID == AulaConstants.dongleVendorID && $0.productID == AulaConstants.dongleProductID }.count)
+    dongle?.pointee = Int32(endpoints.filter(LinuxHIDBackend.isWirelessConfigurationEndpoint).count)
     keymap?.pointee = Int32(endpoints.filter(LinuxHIDBackend.isKeymapEndpoint).count)
     wirelessConfiguration?.pointee = Int32(endpoints.filter(LinuxHIDBackend.isWirelessConfigurationEndpoint).count)
 }

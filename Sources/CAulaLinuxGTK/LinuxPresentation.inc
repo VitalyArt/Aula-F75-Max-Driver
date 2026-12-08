@@ -403,11 +403,14 @@ static void refresh_profiles(AulaLinuxUI *ui) {
     int count=aula_profiles(0,-1,NULL,values,name,sizeof(name));
     if(count<0) { append_log(ui,name); count=0; }
     ui->profile_count=count;
+    g_clear_pointer(&ui->profile_names, g_ptr_array_unref);
+    ui->profile_names=g_ptr_array_new_with_free_func(g_free);
     for(int f=0;f<2;f++) {
         GtkWidget *flow=flows[f];
         while(gtk_widget_get_first_child(flow)) gtk_flow_box_remove(GTK_FLOW_BOX(flow),gtk_widget_get_first_child(flow));
         for(int i=0;i<count;i++) {
             if(aula_profiles(0,i,NULL,values,name,sizeof(name))<0) break;
+            if(f==0) g_ptr_array_add(ui->profile_names,g_strdup(name));
             GtkWidget *button=gtk_button_new(); GtkWidget *box=hbox_new(8);
             LightingState *state=g_new(LightingState,1); *state=values_state(values);
             GtkWidget *swatch=gtk_drawing_area_new(); gtk_widget_set_size_request(swatch,34,22);
@@ -427,6 +430,7 @@ static void refresh_profiles(AulaLinuxUI *ui) {
     gtk_widget_set_sensitive(ui->profile_update,ui->selected_profile>=0 && !ui->busy);
     gtk_widget_set_sensitive(ui->profile_rename,ui->selected_profile>=0 && !ui->busy);
     gtk_widget_set_sensitive(ui->profile_delete,ui->selected_profile>=0 && !ui->busy);
+    tray_refresh(ui);
 }
 
 static void profile_name_response(GtkDialog *dialog, int response, gpointer data) {
@@ -623,6 +627,9 @@ void aula_linux_report_upload_progress(void *context, int sent, int total) {
 typedef struct {
     int kind, level, sleep, slot, keymap_layer; gboolean game_enabled;
     LightingState lighting; GBytes *bytes; char result[8192];
+    LightingState lighting_before_off;
+    gboolean from_tray, tray_turning_off;
+    int tray_profile, battery_percent;
     GtkWindow *window;
     uint32_t key_colors[96];
     int key_color_count;
@@ -642,7 +649,7 @@ static void command_worker(GTask *task, gpointer source, gpointer data, GCancell
         case 5: aula_linux_apply_performance(out,size,job->level,job->sleep); break;
         case 6: aula_linux_restore_command(out,size,job->level,job->sleep); break;
         case 7: aula_linux_set_game_mode(out,size,job->game_enabled,job->level,job->sleep); break;
-        case 8: aula_linux_query_battery(out,size); break;
+        case 8: aula_linux_query_battery(out,size,&job->battery_percent); break;
         case 9: aula_linux_apply_keymap(out,size,job->keymap_layer); break;
         case 10: aula_linux_apply_per_key(out,size,job->key_colors,job->key_color_count,s.brightness); break;
     }
@@ -657,20 +664,50 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
     }
     gboolean success=g_task_propagate_boolean(G_TASK(result),NULL);
     ui->busy=FALSE;
-    if(success && job->kind==4) { ui->applied=job->lighting; ui->has_applied=TRUE; ui->per_key_brightness=0; }
+    if(success && job->kind==4) {
+        if (job->lighting.mode == 0x80) {
+            ui->per_key_brightness = job->lighting.brightness;
+        } else {
+            ui->applied = job->lighting;
+            ui->has_applied = TRUE;
+            ui->per_key_brightness = 0;
+        }
+    }
+    if (job->from_tray) {
+        g_free(ui->tray_lighting_error);
+        ui->tray_lighting_error = success ? NULL : g_strdup(job->result);
+        if (success) {
+            if (job->lighting.mode == 0x80)
+                gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->rgb_brightness), job->lighting.brightness);
+            else
+                load_lighting(ui, job->lighting);
+            if (job->tray_profile >= 0) {
+                ui->selected_profile = job->tray_profile;
+                ui->selected_profile_settings = job->lighting;
+                ui->has_profile_settings = TRUE;
+            }
+            if (job->tray_turning_off) {
+                ui->lighting_before_off = job->lighting_before_off;
+                ui->has_lighting_before_off = TRUE;
+            }
+        }
+    }
     if(success && job->kind==10) ui->per_key_brightness=job->lighting.brightness;
-    if(success && job->kind==3) { ui->has_applied=FALSE; ui->per_key_brightness=0; }
+    if(success && job->kind==3) {
+        ui->has_applied=FALSE;
+        ui->per_key_brightness=0;
+        ui->has_lighting_before_off=FALSE;
+    }
     if(success && job->kind==7) {
         ui->game_mode_enabled=job->game_enabled;
         gtk_button_set_label(GTK_BUTTON(ui->game_mode_button),L(ui->game_mode_enabled ? "Disable Game Mode" : "Enable Game Mode"));
     }
     if(job->kind==8) {
-        int percent=-1;
-        if(success && sscanf(job->result,"%*[^0-9]%d%%",&percent)==1 && percent>=0 && percent<=100) {
-            ui->battery_percent=percent; char text[16]; snprintf(text,sizeof(text),"%d%%",percent);
-            gtk_label_set_text(GTK_LABEL(ui->battery_value),text);
+        int percent = success && job->battery_percent >= 0 && job->battery_percent <= 100 ? job->battery_percent : -1;
+        if (!ui->bluetooth_connected) {
+            ui->battery_percent=percent;
+            ui->last_battery_query_usec=g_get_monotonic_time();
         }
-        ui->last_battery_query_usec=g_get_monotonic_time();
     }
     if(job->kind==9) {
         char status[512];
@@ -686,21 +723,27 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
     if(job->kind==1) gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(ui->upload_progress),success ? 1 : 0);
     refresh_status(ui); update_lighting_preview(ui); refresh_profiles(ui);
     g_application_release(G_APPLICATION(ui->app));
-    if (!ui->reactive_cancel && !gtk_widget_get_visible(GTK_WIDGET(ui->window))) gtk_window_destroy(ui->window);
+    if (!ui->reactive_cancel && !tray_available(ui) && !gtk_widget_get_visible(GTK_WIDGET(ui->window))) {
+        mark_window_closed(ui);
+        gtk_window_destroy(ui->window);
+    }
 }
-static void start_command(AulaLinuxUI *ui, int kind) {
+static void start_command_with_settings(AulaLinuxUI *ui, int kind, const CommandJob *tray_job) {
     if(ui->busy || ui->closed) return;
-    if((kind<=3 && ui->wired_count<=0) || (kind>=5 && kind<=8 && ui->dongle_count<=0)
+    if((kind<=3 && ui->wired_count<=0) || (kind>=5 && kind<=8 && !receiver_connected(ui))
         || ((kind==4 || kind==9 || kind==10) && !can_configure_keyboard(ui))) return;
     if(kind==1 && !ui->display_bytes) return;
     if (ui->reactive_cancel) {
-        if (kind == 8) return;
+        if (kind == 8 || tray_job) return;
         if (!ui->reactive_pending_command) ui->reactive_pending_command = kind;
         g_cancellable_cancel(ui->reactive_cancel);
         return;
     }
-    CommandJob *job=g_new0(CommandJob,1); job->kind=kind; job->window=ui->window;
-    job->lighting=current_lighting(ui); job->level=current_response_level(ui); job->sleep=current_sleep_time(ui);
+    CommandJob *job=g_new0(CommandJob,1);
+    if (tray_job) *job = *tray_job;
+    else job->lighting = current_lighting(ui);
+    job->kind=kind; job->window=ui->window;
+    job->level=current_response_level(ui); job->sleep=current_sleep_time(ui);
     job->game_enabled=!ui->game_mode_enabled;
     if(kind==10) { memcpy(job->key_colors,ui->key_colors,sizeof(job->key_colors)); job->key_color_count=preview_key_count; }
     if(kind==9) job->keymap_layer=selected_index(ui->keymap_layer,0);
@@ -713,6 +756,9 @@ static void start_command(AulaLinuxUI *ui, int kind) {
     g_application_hold(G_APPLICATION(ui->app));
     GTask *task=g_task_new(ui->window,NULL,command_ready,ui);
     g_task_set_task_data(task,job,command_free); g_task_run_in_thread(task,command_worker); g_object_unref(task);
+}
+static void start_command(AulaLinuxUI *ui, int kind) {
+    start_command_with_settings(ui, kind, NULL);
 }
 static void reset_confirmed(GObject *object, GAsyncResult *result, gpointer data) {
     AulaLinuxUI *ui=data; GError *error=NULL;
@@ -730,11 +776,11 @@ static void confirm_reset(GtkButton *button, gpointer data) {
 }
 static gboolean window_closing(GtkWindow *window, gpointer data) {
     AulaLinuxUI *ui=data;
-    if (ui->reactive_cancel) {
+    if (tray_available(ui) || ui->reactive_cancel) {
         gtk_widget_set_visible(GTK_WIDGET(window), FALSE);
         return TRUE;
     }
-    ui->closed=TRUE;
+    mark_window_closed(ui);
     return FALSE;
 }
 static void copy_log(GtkButton *button, gpointer data) {
