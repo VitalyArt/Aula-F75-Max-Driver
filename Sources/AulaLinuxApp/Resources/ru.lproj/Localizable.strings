@@ -410,3 +410,13 @@
 "guide.reset_note" = "Возвращает настройки клавиатуры к заводским. Пользовательские настройки будут потеряны.";
 "guide.reset" = "Сбросить настройки клавиатуры";
 "guide.manual" = "Открыть руководство F75 Max";
+"Open Aula" = "Открыть Aula";
+"Turn Lighting On" = "Включить подсветку";
+"Turn Lighting Off" = "Выключить подсветку";
+"No battery data" = "Нет данных о заряде";
+"Reactive: %@" = "Реактивная подсветка: %@";
+"Stop Reactive Lighting" = "Остановить реактивную подсветку";
+"Bluetooth connected" = "Bluetooth подключён";
+"Wireless" = "Беспроводное подключение";
+"Read over Bluetooth." = "Заряд читается по Bluetooth.";
+"Switch to 2.4G to use performance settings." = "Переключите клавиатуру в режим 2.4G, чтобы настроить производительность.";

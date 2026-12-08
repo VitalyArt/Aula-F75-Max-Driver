@@ -446,3 +446,11 @@
 "guide.reset_note" = "Возвращает настройки клавиатуры к заводским. Пользовательские настройки будут потеряны.";
 "guide.reset" = "Сбросить настройки клавиатуры";
 "guide.manual" = "Открыть руководство F75 Max";
+"Open Aula" = "Открыть Aula";
+"Turn Lighting On" = "Включить подсветку";
+"Turn Lighting Off" = "Выключить подсветку";
+"No battery data" = "Нет данных о заряде";
+"Reactive: %@" = "Реактивная подсветка: %@";
+"Quit" = "Выйти";
+"Could not apply lighting. See the activity log." = "Не удалось применить подсветку. Подробности в журнале.";
+"Bluetooth connected" = "Bluetooth подключён";

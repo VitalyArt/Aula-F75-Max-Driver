@@ -436,3 +436,10 @@
 "guide.reset_note" = "Resets keyboard settings to factory defaults. Your custom settings will be lost.";
 "guide.reset" = "Reset keyboard settings";
 "guide.manual" = "Open the F75 Max manual";
+"Open Aula" = "Open Aula";
+"Turn Lighting On" = "Turn Lighting On";
+"Turn Lighting Off" = "Turn Lighting Off";
+"No battery data" = "No battery data";
+"Reactive: %@" = "Reactive: %@";
+"Quit" = "Quit";
+"Could not apply lighting. See the activity log." = "Could not apply lighting. See the activity log.";

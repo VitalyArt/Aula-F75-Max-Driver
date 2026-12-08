@@ -47,6 +47,7 @@ final class AppViewModel: ObservableObject {
     private var screenPreviewTask: Task<Void, Never>?
     @Published var progress = DisplayUploadProgress(sentChunks: 0, totalChunks: 0)
     @Published var batteryPercent: Int?
+    @Published private(set) var bluetoothBattery = BluetoothKeyboardBattery()
     @Published var rgbMode = 11
     @Published var rgbBrightness = 5
     @Published var rgbSpeed = 3
@@ -74,6 +75,7 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var macros: [KeyboardMacro] = []
     @Published private(set) var perKeyColors: [String: UInt32] = [:]
     @Published private(set) var lightingTransferStatus: String?
+    @Published private(set) var trayLightingError: String?
     @Published private(set) var reactiveMode: ReactiveLightingMode?
     @Published var musicEffect = MusicLightingEffect.hybridBeatWave
     @Published private(set) var musicHasSignal = false
@@ -81,6 +83,7 @@ final class AppViewModel: ObservableObject {
     private var reactiveSessionID: UUID?
     private var reactiveUsesReceiver = false
     private var lastPerKeyBrightness: Int?
+    private var lightingBeforeOff: (settings: LightingSettings, perKey: Bool)?
 
     private static let macroLibraryKey = "keymap.f75max.macros"
     private static let perKeyColorsKey = "lighting.f75max.perKeyColors"
@@ -91,6 +94,10 @@ final class AppViewModel: ObservableObject {
     private var deviceMonitor: HIDDeviceMonitor?
     private var inputMonitor: HIDInputMonitor?
     private var batteryRefreshTask: Task<Void, Never>?
+    private var bluetoothBatteryTask: Task<Void, Never>?
+    private var bluetoothMonitor: BluetoothBatteryMonitor?
+    private var bluetoothGATT = BluetoothKeyboardBattery()
+    private var bluetoothHID = BluetoothKeyboardBattery()
     private var lastEndpointSnapshot: DeviceEndpointSnapshot?
 
     let availableLanguages: [AppLanguage] = [
@@ -129,7 +136,13 @@ final class AppViewModel: ObservableObject {
     }
 
     var isDonglePresent: Bool {
-        !wirelessEndpoints.isEmpty
+        !bluetoothBattery.connected && wirelessEndpoints.contains {
+            $0.transport == "USB" && $0.usagePage == AulaConstants.wirelessRawUsagePage
+        }
+    }
+
+    var displayedBatteryPercent: Int? {
+        bluetoothBattery.connected ? bluetoothBattery.percent : batteryPercent
     }
 
     var selectedLanguageName: String {
@@ -144,8 +157,8 @@ final class AppViewModel: ObservableObject {
     }
 
     var batteryStatusColor: Color {
-        guard let percent = batteryPercent else {
-            return isDonglePresent ? .orange : .secondary
+        guard let percent = displayedBatteryPercent else {
+            return (isDonglePresent || bluetoothBattery.connected) ? .orange : .secondary
         }
         if percent <= 20 {
             return .red
@@ -172,7 +185,7 @@ final class AppViewModel: ObservableObject {
     }
 
     private var hasWirelessConfigurationReceiver: Bool {
-        wirelessEndpoints.filter {
+        isDonglePresent && wirelessEndpoints.filter {
             $0.usagePage == AulaConstants.wirelessRawUsagePage && $0.maxOutputReportSize == 32
         }.count == 1
     }
@@ -190,14 +203,32 @@ final class AppViewModel: ObservableObject {
     func startMonitoring() {
         guard deviceMonitor == nil else { return }
         batteryNotificationService.requestAuthorization()
+        bluetoothHID = BluetoothKeyboardBattery.read()
+        updateBluetoothBattery()
         refreshDeviceState(reason: .initial)
 
         let monitor = HIDDeviceMonitor()
         monitor.onDevicesChanged = { [weak self] in
+            self?.refreshBluetooth(hid: BluetoothKeyboardBattery.read())
             self?.refreshDeviceState(reason: .hidEvent)
         }
         monitor.start()
         deviceMonitor = monitor
+        let bluetooth = BluetoothBatteryMonitor()
+        bluetooth.onChange = { [weak self] battery in
+            self?.bluetoothGATT = battery
+            self?.updateBluetoothBattery()
+        }
+        bluetoothMonitor = bluetooth
+        bluetooth.start()
+        bluetoothBatteryTask = Task.detached(priority: .utility) { [weak self] in
+            while !Task.isCancelled {
+                let battery = BluetoothKeyboardBattery.read()
+                guard !Task.isCancelled, self != nil else { return }
+                await self?.refreshBluetooth(hid: battery)
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
     }
 
     func stopMonitoring() {
@@ -207,6 +238,33 @@ final class AppViewModel: ObservableObject {
         inputMonitor = nil
         isInputMonitoring = false
         stopBatteryRefreshTimer()
+        bluetoothBatteryTask?.cancel()
+        bluetoothBatteryTask = nil
+        bluetoothMonitor?.stop()
+        bluetoothMonitor = nil
+    }
+
+    private func refreshBluetooth(hid: BluetoothKeyboardBattery) {
+        bluetoothHID = hid
+        bluetoothMonitor?.refresh()
+        updateBluetoothBattery()
+    }
+
+    private func updateBluetoothBattery() {
+        let update = BluetoothKeyboardBattery(connected: bluetoothHID.connected || bluetoothGATT.connected,
+                                              percent: bluetoothGATT.percent ?? bluetoothHID.percent)
+        guard bluetoothBattery != update else { return }
+        let connectionChanged = bluetoothBattery.connected != update.connected
+        bluetoothBattery = update
+        guard connectionChanged else { return }
+        batteryPercent = nil
+        if update.connected {
+            stopBatteryRefreshTimer()
+            if reactiveUsesReceiver { reactiveTask?.cancel() }
+        } else if isDonglePresent {
+            startBatteryRefreshTimer()
+            requestBattery(logActivity: false)
+        }
     }
 
     func toggleInputMonitoring() {
@@ -459,7 +517,13 @@ final class AppViewModel: ObservableObject {
             return
         }
 
-        runTask(startMessage: L10n.text("Starting factory reset...")) {
+        runTask(startMessage: L10n.text("Starting factory reset..."), onCompletion: { success in
+            if success {
+                self.lastAppliedLighting = nil
+                self.lastPerKeyBrightness = nil
+                self.lightingBeforeOff = nil
+            }
+        }) {
             let device = try AulaDevice.connect()
             try device.factoryReset { message in
                 Task { @MainActor in
@@ -471,7 +535,11 @@ final class AppViewModel: ObservableObject {
     }
 
     func queryBattery() {
-        requestBattery(logActivity: true)
+        if bluetoothBattery.connected {
+            bluetoothMonitor?.refresh(force: true)
+        } else {
+            requestBattery(logActivity: true)
+        }
     }
 
     /// The lighting controls' current values as one comparable value.
@@ -511,18 +579,29 @@ final class AppViewModel: ObservableObject {
     }
 
     func applyRGB() {
+        applyRGB(lightingSettings)
+    }
+
+    private func applyRGB(
+        _ applied: LightingSettings,
+        perKey: Bool = false,
+        onCompletion: (@MainActor @Sendable (Bool) -> Void)? = nil
+    ) {
         guard canConnectKeyboardConfiguration else { return }
         let useCable = isKeymapDevicePresent
-        let applied = lightingSettings
-        let mode = rgbMode
-        let brightness = rgbBrightness
-        let speed = rgbSpeed
-        let direction = rgbDirection
-        let colorful = rgbColorful
-        let color = rgbColor.rgbInteger
+        let mode = applied.mode
+        let brightness = applied.brightness
+        let speed = applied.speed
+        let direction = applied.direction
+        let colorful = applied.colorful
+        let color = applied.rgbInteger
 
-        runTask(startMessage: L10n.text("Applying RGB lighting...")) {
-            if useCable {
+        runTask(startMessage: L10n.text("Applying RGB lighting..."), onCompletion: onCompletion) {
+            if perKey && useCable {
+                try AulaDevice.connectForKeymap().restorePerKeyLighting(brightness: brightness)
+            } else if perKey {
+                try WirelessAulaDevice.connectForConfiguration().restorePerKeyLighting(brightness: brightness)
+            } else if useCable {
                 try AulaDevice.connectForKeymap().restoreLighting(applied)
             } else {
                 try WirelessAulaDevice.connectForConfiguration().applyRGB(
@@ -535,9 +614,10 @@ final class AppViewModel: ObservableObject {
                 )
             }
             await MainActor.run {
-                self.lastAppliedLighting = applied
-                self.lastPerKeyBrightness = nil
+                if !perKey { self.lastAppliedLighting = applied }
+                self.lastPerKeyBrightness = perKey ? brightness : nil
             }
+            if perKey { return L10n.text("Per-key lighting sent.") }
             let colorText = colorful ? L10n.text("Colorful") : String(format: "#%06X", color)
             return L10n.format(
                 "RGB set: %@ B%d S%d %@ %@.",
@@ -547,6 +627,53 @@ final class AppViewModel: ObservableObject {
                 WirelessAulaLabels.directionTitle(direction),
                 colorText
             )
+        }
+    }
+
+    var canAdjustTrayLighting: Bool {
+        canConnectKeyboardConfiguration && !isWorking && reactiveMode == nil
+    }
+
+    var trayBrightness: Int {
+        lastPerKeyBrightness ?? (lastAppliedLighting ?? lightingSettings).brightness
+    }
+
+    var isTrayLightingOff: Bool {
+        lastPerKeyBrightness == nil && (lastAppliedLighting ?? lightingSettings).mode == 0
+    }
+
+    func setTrayBrightness(_ brightness: Int) {
+        var settings = lastAppliedLighting ?? lightingSettings
+        settings.brightness = brightness
+        applyTrayLighting(settings, perKey: lastPerKeyBrightness != nil)
+    }
+
+    func toggleTrayLighting() {
+        var settings = lastAppliedLighting ?? lightingSettings
+        if isTrayLightingOff {
+            let restore = lightingBeforeOff ?? (launchLighting ?? settings, false)
+            applyTrayLighting(restore.settings, perKey: restore.perKey)
+        } else {
+            settings.brightness = trayBrightness
+            let restore = (settings, lastPerKeyBrightness != nil)
+            settings.mode = 0
+            applyTrayLighting(settings) { self.lightingBeforeOff = restore }
+        }
+    }
+
+    func applyTrayLighting(
+        _ settings: LightingSettings, perKey: Bool = false,
+        onSuccess: (@MainActor @Sendable () -> Void)? = nil
+    ) {
+        guard canAdjustTrayLighting else { return }
+        trayLightingError = nil
+        applyRGB(settings, perKey: perKey) { success in
+            if success {
+                if perKey { self.rgbBrightness = settings.brightness } else { self.loadLighting(settings) }
+                onSuccess?()
+            } else {
+                self.trayLightingError = L10n.text("Could not apply lighting. See the activity log.")
+            }
         }
     }
 
@@ -709,6 +836,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func applyPerformance() {
+        guard isDonglePresent else { return }
         let level = keyResponseLevel
         let sleep = sleepTime
         runTask(startMessage: L10n.text("Applying performance settings...")) {
@@ -723,6 +851,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func restoreCommandKey() {
+        guard isDonglePresent else { return }
         let level = keyResponseLevel
         let sleep = sleepTime
         runTask(startMessage: L10n.text("Restoring Command key / clearing lock...")) {
@@ -733,6 +862,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func setGameMode(_ enabled: Bool) {
+        guard isDonglePresent else { return }
         let level = keyResponseLevel
         let sleep = sleepTime
         runTask(startMessage: L10n.format("Setting Game Mode %@...", enabled ? L10n.text("On") : L10n.text("Off"))) {
@@ -888,6 +1018,10 @@ final class AppViewModel: ObservableObject {
                 let device = try WirelessAulaDevice.connect()
                 let percent = try device.queryBattery()
                 await MainActor.run {
+                    guard self.isDonglePresent else {
+                        self.isWorking = false
+                        return
+                    }
                     let previousPercent = self.batteryPercent
                     self.batteryPercent = percent
                     self.batteryNotificationService.handleBatteryUpdate(
@@ -908,6 +1042,7 @@ final class AppViewModel: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
+                    self.batteryPercent = nil
                     if logActivity {
                         self.appendLog(L10n.format("Battery error: %@.", error.localizedDescription))
                     }

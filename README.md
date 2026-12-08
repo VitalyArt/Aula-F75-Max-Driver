@@ -64,9 +64,11 @@ Choose the connection for the task you want to perform:
 | --- | --- | --- |
 | USB data cable | Wired / USB | Upload images and GIFs, sync the clock, remap keys, write macros, change RGB lighting, apply per-key RGB, run desktop reactive lighting, factory reset |
 | 2.4G USB receiver | 2.4G wireless | Read battery level, change RGB lighting, apply per-key RGB, run desktop CPU Load lighting, remap keys and write macros, and configure performance, sleep, and Game Mode |
+| Bluetooth | Bluetooth wireless | Show the battery level in the desktop tray when the operating system reports it |
 
 On Android, connect either accessory through OTG and grant USB access. Open **Home** to check the connection status.
 
+- **Desktop tray:** open Aula, check the battery, change brightness, switch saved lighting profiles, stop Reactive, or quit. On macOS the icon appears in the menu bar and the Dock icon follows the window. On Linux the icon appears on desktops with a StatusNotifier tray. Closing the window with a tray available keeps Aula and any running Reactive effect active.
 - **Lighting:** choose a built-in effect or open **Per Key** to assign colors to selected keys. On macOS and Linux, **Reactive** runs while the app is open. In **Music**, preview any of the six effects on the virtual keyboard with a silent demo. Connect over USB-C to run the selected effect with system audio. **CPU Load** supports USB-C and the 2.4G receiver. Over 2.4G, it sends at most one new color per second. Linux music lighting uses the default audio output through PulseAudio or PipeWire with its PulseAudio service.
 - **Screen:** choose a photo or GIF, crop the photo or select how the file fits the display, and upload it over USB. On desktop you can preview the animation; Android previews the first GIF frame.
 - **Clock:** connect the keyboard by USB and use the clock sync action.
@@ -94,7 +96,7 @@ On Android, connect either accessory through OTG and grant USB access. Open **Ho
 
 **Android cannot access the keyboard?** Confirm your device supports USB OTG, tap **Grant USB access**, and approve the prompt.
 
-**Battery is unavailable, or a built-in lighting effect will not apply?** These functions require the 2.4G receiver and the keyboard in 2.4G mode. A wired connection alone does not provide battery readings.
+**Battery is unavailable?** Switch the keyboard to 2.4G mode with its receiver connected, or pair the keyboard over Bluetooth and check Home or the desktop tray. On macOS, allow Aula to access Bluetooth so it can receive battery updates from the keyboard.
 
 **Image upload or clock sync fails?** Use a USB data cable with the keyboard in wired mode. For uploads, try a small still image first.
 
