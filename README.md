@@ -17,6 +17,7 @@ Configure your Epomaker x Aula F75 Max keyboard on macOS, Linux, and Android.
 - Run music- or CPU-reactive lighting on macOS and Linux.
 - Check battery level and adjust performance, sleep, and Game Mode settings.
 - Get low-battery notifications on macOS and Linux.
+- See the keyboard’s battery level in the macOS Batteries widget when using the 2.4 GHz USB receiver while the driver is running. This uses private IOKit APIs and may be unavailable on some macOS versions.
 - Open **Keyboard guide** for offline Fn shortcuts, pairing, and Windows/Mac function-key reference.
 
 ## Download and install

@@ -47,7 +47,10 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var isPreparingScreenPreview = false
     private var screenPreviewTask: Task<Void, Never>?
     @Published var progress = DisplayUploadProgress(sentChunks: 0, totalChunks: 0)
-    @Published var batteryPercent: Int?
+    private let dongleBatteryPublisher = DongleBatteryPublisher()
+    @Published private(set) var batteryPercent: Int? {
+        didSet { dongleBatteryPublisher?.publish(isDonglePresent ? batteryPercent : nil) }
+    }
     @Published private(set) var bluetoothBattery = BluetoothKeyboardBattery()
     @Published var rgbMode = 11
     @Published var rgbBrightness = 5
@@ -241,6 +244,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func stopMonitoring() {
+        batteryPercent = nil
         deviceMonitor?.stop()
         deviceMonitor = nil
         inputMonitor?.stop()
@@ -1047,7 +1051,7 @@ final class AppViewModel: ObservableObject {
                 let device = try WirelessAulaDevice.connect()
                 let percent = try device.queryBattery()
                 await MainActor.run {
-                    guard self.isDonglePresent else {
+                    guard self.deviceMonitor != nil, self.isDonglePresent else {
                         self.isWorking = false
                         return
                     }
