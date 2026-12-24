@@ -392,6 +392,24 @@
 "Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Connect one AULA F75 Max by USB-C or through its 2.4G receiver.";
 "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again.";
 
+"Open Aula" = "Open Aula";
+"Turn Lighting On" = "Turn Lighting On";
+"Turn Lighting Off" = "Turn Lighting Off";
+"No battery data" = "No battery data";
+"Reactive: %@" = "Reactive: %@";
+"Quit" = "Quit";
+"Could not apply lighting. See the activity log." = "Could not apply lighting. See the activity log.";
+
+"Overview" = "Overview";
+"Keys" = "Keys";
+"Response & Sleep" = "Response & Sleep";
+"Help" = "Help";
+"Apply profile now" = "Apply profile now";
+"Local profiles" = "Local profiles";
+"Save and assign" = "Save and assign";
+"Last sent" = "Last sent";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Keyboard guide";
 "guide.intro" = "Hold Fn and press the indicated key.";
@@ -436,10 +454,3 @@
 "guide.reset_note" = "Resets keyboard settings to factory defaults. Your custom settings will be lost.";
 "guide.reset" = "Reset keyboard settings";
 "guide.manual" = "Open the F75 Max manual";
-"Open Aula" = "Open Aula";
-"Turn Lighting On" = "Turn Lighting On";
-"Turn Lighting Off" = "Turn Lighting Off";
-"No battery data" = "No battery data";
-"Reactive: %@" = "Reactive: %@";
-"Quit" = "Quit";
-"Could not apply lighting. See the activity log." = "Could not apply lighting. See the activity log.";

@@ -18,15 +18,15 @@ enum SidebarPage: String, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .home: return L10n.text("Home")
+        case .home: return L10n.text("Overview")
         case .lighting: return L10n.text("Lighting")
         case .screen: return L10n.text("Screen")
-        case .performance: return L10n.text("Performance")
+        case .performance: return L10n.text("Response & Sleep")
         case .settings: return L10n.text("Settings")
         case .diagnostics: return L10n.text("Diagnostics")
         case .activityLog: return L10n.text("Activity Log")
         case .guide: return L10n.text("guide.title")
-        case .keymap: return L10n.text("Key Mapping")
+        case .keymap: return L10n.text("Keys")
         }
     }
 
@@ -44,17 +44,12 @@ enum SidebarPage: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// Advanced pages hold research and troubleshooting tools that everyday
-    /// users never need, so the sidebar lists them in a separate group.
-    var isAdvanced: Bool {
-        self == .diagnostics || self == .activityLog
+    static let mainPages: [SidebarPage] = [.home, .lighting, .keymap, .screen, .performance]
+    static let helpPages: [SidebarPage] = [.guide, .diagnostics, .activityLog]
+
+    var sidebarItem: SidebarPage {
+        Self.helpPages.contains(self) ? .guide : self
     }
 
-    static var mainPages: [SidebarPage] {
-        [.home, .lighting, .screen, .keymap, .performance, .settings, .guide]
-    }
-
-    static var advancedPages: [SidebarPage] {
-        allCases.filter { $0.isAdvanced }
-    }
+    var sidebarTitle: String { self == .guide ? L10n.text("Help") : title }
 }

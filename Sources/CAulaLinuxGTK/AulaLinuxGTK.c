@@ -166,7 +166,7 @@ typedef struct {
     gboolean quit_after_command;
     LinuxTray *tray;
     gboolean has_applied, loading_controls, busy, closed;
-    GtkWidget *home_stage, *lighting_stage, *screen_stage, *effect_flow;
+    GtkWidget *lighting_stage, *screen_stage, *effect_flow;
     GtkWidget *preview_badge, *revert_button, *profiles_flow, *home_profiles;
     GtkWidget *profile_update, *profile_rename, *profile_delete;
     GtkWidget *frame_strip, *frame_label, *upload_progress, *log_count;
@@ -182,7 +182,10 @@ typedef struct {
     gint64 animation_start, last_clock_redraw;
     int current_frame;
     GtkWidget *page_title;
-    GtkWidget *status_message;
+    GtkWidget *status_message, *status_row, *home_profiles_panel, *stop_reactive;
+    GtkWidget *help_tabs, *help_buttons[3], *lighting_tabs;
+    GtkWidget *upload_bar, *effects_bar, *apply_hint, *keymap_bar, *keymap_scope, *gallery;
+
     GtkWidget *wired_value;
     GtkWidget *wired_detail;
     GtkWidget *dongle_value;
@@ -505,10 +508,11 @@ static gboolean selected_photo(AulaLinuxUI *ui);
 static void confirm_reset(GtkButton *button, gpointer data);
 static gboolean tray_available(AulaLinuxUI *ui);
 static void tray_refresh(AulaLinuxUI *ui);
+static void apply_quick_profile(AulaLinuxUI *ui, int index);
 static void tray_read_bluetooth_battery(AulaLinuxUI *ui, gboolean force);
 
 static void append_log(AulaLinuxUI *ui, const char *message) {
-    gtk_label_set_text(GTK_LABEL(ui->status_message), message);
+
     GtkTextIter end;
     gtk_text_buffer_get_end_iter(ui->log_buffer, &end);
     gtk_text_buffer_insert(ui->log_buffer, &end, message, -1);
@@ -548,11 +552,16 @@ static void update_status_widgets(AulaLinuxUI *ui) {
     const char *wireless = ui->bluetooth_connected ? L("Bluetooth connected") :
         receiver ? L("2.4G receiver connected") : L("Not connected");
     gtk_label_set_text(GTK_LABEL(ui->dongle_value), wireless);
-    gtk_label_set_text(GTK_LABEL(ui->dongle_detail), ui->bluetooth_connected ? L("Switch to 2.4G to use performance settings.") :
+    gtk_label_set_text(GTK_LABEL(ui->dongle_detail), ui->bluetooth_connected ? L("Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard.") :
         receiver ? L("Required for battery and performance.") : L("Plug in the 2.4G receiver."));
 
-    gtk_label_set_text(GTK_LABEL(ui->ready_pill), ui->busy ? L("Working…") :
-        (ui->wired_count > 0 || receiver || ui->bluetooth_connected) ? L("Ready") : L("Idle"));
+    const char *radio = ui->bluetooth_connected ? "Bluetooth" : receiver ? "2.4G" : "";
+    g_snprintf(value, sizeof(value), "%s%s%s", ui->wired_count ? "USB-C" : "",
+               ui->wired_count && *radio ? " · " : "", radio);
+    gtk_label_set_text(GTK_LABEL(ui->ready_pill), *value ? value : L("Not connected"));
+    gtk_widget_set_visible(ui->stop_reactive, ui->reactive_cancel != NULL);
+    gtk_widget_set_visible(ui->home_profiles_panel, can_configure_keyboard(ui) && ui->profile_count > 0);
+    gtk_widget_set_sensitive(ui->home_profiles, !ui->busy && !ui->reactive_cancel);
     gtk_label_set_text(GTK_LABEL(ui->battery_detail), ui->bluetooth_connected ? L("Read over Bluetooth.") :
         receiver ? L("Query over the 2.4G dongle.") : L("No battery data"));
     int percent = ui->bluetooth_connected ? ui->bluetooth_battery_percent : ui->battery_percent;
@@ -976,7 +985,7 @@ static void install_css(void) {
         ".hero-title { font-size: 26px; font-weight: bold; padding: 20px 28px 6px; }"
         ".subtitle, .muted { opacity: 0.65; font-size: 12px; }"
         ".update-banner { background: alpha(@theme_selected_bg_color, .10); border: 1px solid alpha(@theme_selected_bg_color, .20); border-radius: 12px; padding: 10px 12px; }"
-        ".ready-pill { color: #38a86b; padding: 12px 6px; }"
+        ".ready-pill { opacity: 0.8; padding: 12px 6px; }"
         ".status-card, .panel { background: alpha(@theme_base_color, 0.65); border: 1px solid alpha(@theme_fg_color, 0.10); border-radius: 12px; padding: 18px; }"
         ".panel-title { font-size: 16px; font-weight: bold; }"
         ".eyebrow { opacity: 0.65; font-size: 11px; }"
@@ -1026,26 +1035,62 @@ static void destroy_ui(gpointer data) {
     g_free(ui);
 }
 
-static void on_page_selected(GtkListBox *list, GtkListBoxRow *row, gpointer data) {
-    (void)list;
-    if (row == NULL) return;
+static const char *help_names[] = {"guide", "diagnostics", "log"};
+
+static void update_action_bars(GObject *object, GParamSpec *spec, gpointer data) {
+    (void)object; (void)spec;
     AulaLinuxUI *ui = data;
-    const char *name = g_object_get_data(G_OBJECT(row), "page-name");
-    if (name == NULL) return;
+    const char *page = gtk_stack_get_visible_child_name(ui->stack);
+    const char *tab = gtk_stack_get_visible_child_name(GTK_STACK(ui->lighting_tabs));
+    gboolean lighting = g_strcmp0(page, "lighting") == 0;
+    gtk_widget_set_visible(ui->upload_bar, !g_strcmp0(page, "screen"));
+    if (!ui->busy) gtk_widget_set_visible(ui->status_row, FALSE);
+    gtk_widget_set_visible(ui->effects_bar, lighting && !g_strcmp0(tab, "effects"));
+    gtk_widget_set_visible(ui->per_key_apply, lighting && !g_strcmp0(tab, "per-key"));
+    gtk_widget_set_visible(ui->keymap_bar, !g_strcmp0(page, "keymap"));
+}
+
+static void show_page(AulaLinuxUI *ui, const char *name) {
+    gboolean help = FALSE;
+    for (size_t i = 0; i < G_N_ELEMENTS(help_names); i++) {
+        if (!strcmp(name, help_names[i])) {
+            help = TRUE;
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(ui->help_buttons[i]), TRUE);
+        }
+    }
+    gtk_widget_set_visible(ui->help_tabs, help);
     gtk_stack_set_visible_child_name(ui->stack, name);
     GtkStackPage *page = gtk_stack_get_page(ui->stack, gtk_stack_get_visible_child(ui->stack));
-    gtk_label_set_text(GTK_LABEL(ui->page_title), gtk_stack_page_get_title(page));
+    gtk_label_set_text(GTK_LABEL(ui->page_title), help ? L("Help") : gtk_stack_page_get_title(page));
     ui->last_clock_redraw = 0;
 }
 
-static void open_shortcut(GtkButton *button, gpointer data) {
-    GtkListBox *navigation = data;
-    int index = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "row-index"));
-    gtk_list_box_select_row(navigation, gtk_list_box_get_row_at_index(navigation, index));
+static void on_page_selected(GtkListBox *list, GtkListBoxRow *row, gpointer data) {
+    (void)list;
+    if (row) show_page(data, g_object_get_data(G_OBJECT(row), "page-name"));
 }
 
-static void open_activity_log(GtkListBox *navigation) {
-    gtk_list_box_select_row(navigation, gtk_list_box_get_row_at_index(navigation, 9));
+static void navigate(GtkListBox *list, const char *name) {
+    AulaLinuxUI *ui = g_object_get_data(G_OBJECT(list), "ui");
+    const char *target = (!strcmp(name, "diagnostics") || !strcmp(name, "log")) ? "guide" : name;
+    for (int i = 0;; i++) {
+        GtkListBoxRow *row = gtk_list_box_get_row_at_index(list, i);
+        if (!row) return;
+        if (!strcmp(g_object_get_data(G_OBJECT(row), "page-name"), target)) {
+            gtk_list_box_select_row(list, row);
+            show_page(ui, name);
+            return;
+        }
+    }
+}
+
+static void open_shortcut(GtkButton *button, gpointer data) {
+    navigate(data, g_object_get_data(G_OBJECT(button), "page-name"));
+}
+
+static void open_activity_log(AulaLinuxUI *ui) {
+    gtk_widget_set_visible(ui->status_row, FALSE);
+    navigate(ui->navigation, "log");
 }
 
 static GtkWidget *requirement_note(const char *text) {
@@ -1111,25 +1156,40 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_stack_set_hhomogeneous(ui->stack,FALSE); gtk_stack_set_vhomogeneous(ui->stack,FALSE);
     gtk_widget_set_vexpand(GTK_WIDGET(ui->stack),TRUE); gtk_box_append(GTK_BOX(detail),GTK_WIDGET(ui->stack));
     const char *names[]={"home","lighting","screen","performance","settings","guide","keymap","diagnostics","log"};
-    const char *titles[]={"Home","Lighting","Screen","Performance","Settings","guide.title","Key Mapping","Diagnostics","Activity Log"};
+    const char *titles[]={"Overview","Lighting","Screen","Response & Sleep","Settings","guide.title","Keys","Diagnostics","Activity Log"};
     const char *icons[]={"go-home-symbolic","weather-clear-symbolic","video-display-symbolic","preferences-system-symbolic","emblem-system-symbolic","help-browser-symbolic","input-keyboard-symbolic","network-transmit-receive-symbolic","view-list-symbolic"};
     GtkWidget *pages[G_N_ELEMENTS(names)]; GtkWidget *navigation=gtk_list_box_new();
     ui->navigation=GTK_LIST_BOX(navigation);
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(navigation),GTK_SELECTION_SINGLE);
     gtk_box_append(GTK_BOX(sidebar),navigation);
+    g_object_set_data(G_OBJECT(navigation), "ui", ui);
+    const int order[] = {0, 1, 6, 2, 3, 4, 5};
+    const int shortcuts[] = {1, 2, 3, 4, 5, 8, 9};
+    for (size_t pos = 0; pos < G_N_ELEMENTS(order); pos++) {
+        int i = order[pos];
+        GtkWidget *row = gtk_list_box_row_new(), *content = hbox_new(10);
+        if (i == 4) gtk_widget_set_margin_top(row, 20);
+        gtk_box_append(GTK_BOX(content), gtk_image_new_from_icon_name(icons[i]));
+        gtk_box_append(GTK_BOX(content), label_new(i == 5 ? "Help" : titles[i], NULL));
+        gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), content);
+        g_object_set_data(G_OBJECT(row), "page-name", (gpointer)names[i]);
+        g_autofree char *hint = g_strdup_printf("Ctrl+%d", shortcuts[i]);
+        gtk_widget_set_tooltip_text(row, hint);
+        gtk_list_box_append(GTK_LIST_BOX(navigation), row);
+    }
+    ui->help_tabs = hbox_new(0);
+    add_class(ui->help_tabs, "linked");
+    gtk_box_insert_child_after(GTK_BOX(detail), ui->help_tabs, ui->page_title);
+    for (size_t i = 0; i < G_N_ELEMENTS(help_names); i++) {
+        GtkWidget *tab = gtk_toggle_button_new_with_label(L(i == 0 ? "guide.title" : i == 1 ? "Diagnostics" : "Activity Log"));
+        ui->help_buttons[i] = tab;
+        if (i) gtk_toggle_button_set_group(GTK_TOGGLE_BUTTON(tab), GTK_TOGGLE_BUTTON(ui->help_buttons[0]));
+        gtk_widget_set_hexpand(tab, TRUE);
+        g_object_set_data(G_OBJECT(tab), "page-name", (gpointer)help_names[i]);
+        g_signal_connect(tab, "clicked", G_CALLBACK(open_shortcut), navigation);
+        gtk_box_append(GTK_BOX(ui->help_tabs), tab);
+    }
     for(size_t i=0;i<G_N_ELEMENTS(names);i++) {
-        if(i==7) {
-            GtkWidget *section=gtk_list_box_row_new();
-            gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(section),FALSE);
-            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(section),FALSE);
-            gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(section),label_new("Advanced","muted"));
-            gtk_list_box_append(GTK_LIST_BOX(navigation),section);
-        }
-        GtkWidget *row=gtk_list_box_row_new(), *content=hbox_new(10);
-        gtk_box_append(GTK_BOX(content),gtk_image_new_from_icon_name(icons[i]));
-        gtk_box_append(GTK_BOX(content),label_new(titles[i],NULL));
-        gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row),content);
-        g_object_set_data(G_OBJECT(row),"page-name",(gpointer)names[i]); gtk_list_box_append(GTK_LIST_BOX(navigation),row);
         GtkWidget *scroll=gtk_scrolled_window_new();
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
         pages[i]=vbox_new(16); add_class(pages[i],"page");
@@ -1141,20 +1201,31 @@ static void activate(GtkApplication *app, gpointer user_data) {
     g_signal_connect(keys,"key-pressed",G_CALLBACK(page_shortcuts),navigation);
     gtk_widget_add_controller(window,keys);
     GtkWidget *spacer=vbox_new(0); gtk_widget_set_vexpand(spacer,TRUE); gtk_box_append(GTK_BOX(sidebar),spacer);
+    ui->stop_reactive = make_button("Stop Reactive Lighting", "media-playback-stop-symbolic");
+    g_signal_connect(ui->stop_reactive, "clicked", G_CALLBACK(toggle_reactive), ui);
+    gtk_box_append(GTK_BOX(sidebar), ui->stop_reactive);
     ui->ready_pill=label_new("Ready","ready-pill"); gtk_box_append(GTK_BOX(sidebar),ui->ready_pill);
     GtkWidget *status_button=gtk_button_new(); add_class(status_button,"status-bar");
     ui->status_message=label_new("No activity yet","muted"); gtk_label_set_wrap(GTK_LABEL(ui->status_message),FALSE);
     gtk_label_set_ellipsize(GTK_LABEL(ui->status_message),PANGO_ELLIPSIZE_END);
     gtk_button_set_child(GTK_BUTTON(status_button),ui->status_message);
-    g_signal_connect_swapped(status_button,"clicked",G_CALLBACK(open_activity_log),navigation);
-    gtk_box_append(GTK_BOX(detail),status_button);
+    g_signal_connect_swapped(status_button,"clicked",G_CALLBACK(open_activity_log),ui);
+    gtk_widget_set_tooltip_text(status_button, L("Open Activity Log"));
+    ui->status_row = hbox_new(4);
+    GtkWidget *dismiss = gtk_button_new_from_icon_name("window-close-symbolic");
+    gtk_widget_set_tooltip_text(dismiss, L("Dismiss"));
+    g_signal_connect_swapped(dismiss, "clicked", G_CALLBACK(gtk_widget_hide), ui->status_row);
+    gtk_widget_set_hexpand(status_button, TRUE);
+    gtk_box_append(GTK_BOX(ui->status_row), status_button);
+    gtk_box_append(GTK_BOX(ui->status_row), dismiss);
+    gtk_widget_set_visible(ui->status_row, FALSE);
 
     create_keyboard_guide(pages[5]);
     create_keymap(pages[6], ui);
 
-    // Home: one stage with the connection summary underneath.
+    // Overview: connections, quick profiles and shortcuts.
     GtkWidget *summary=vbox_new(16); add_class(summary,"stage-backdrop");
-    ui->home_stage=keyboard_stage(ui,0,260); gtk_box_append(GTK_BOX(summary),ui->home_stage);
+
     GtkWidget *status=hbox_new(16);
     GtkWidget *connections=vbox_new(4);
     gtk_box_append(GTK_BOX(status),connections);
@@ -1168,9 +1239,9 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_widget_set_valign(battery_box,GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(summary),status); gtk_box_append(GTK_BOX(pages[0]),summary);
     GtkWidget *home_profiles_content=NULL;
-    GtkWidget *home_profiles_panel=make_panel("Profiles","","view-grid-symbolic",&home_profiles_content);
+    ui->home_profiles_panel=make_panel("Apply profile now","","view-grid-symbolic",&home_profiles_content);
     ui->home_profiles=wrapping_flow(4,8); gtk_box_append(GTK_BOX(home_profiles_content),ui->home_profiles);
-    gtk_box_append(GTK_BOX(pages[0]),home_profiles_panel);
+    gtk_box_append(GTK_BOX(pages[0]),ui->home_profiles_panel);
     GtkWidget *quick=wrapping_flow(3,12); gtk_box_append(GTK_BOX(pages[0]),quick);
     const char *quick_titles[]={"Screen clock","Lighting","Screen image"};
     const char *quick_details[]={"Wired operations require the keyboard over USB-C","Effects, colour and brightness","Show a picture or GIF on the keyboard display"};
@@ -1178,12 +1249,12 @@ static void activate(GtkApplication *app, gpointer user_data) {
         GtkWidget *content=NULL; GtkWidget *tile=make_panel(quick_titles[i],quick_details[i],icons[i==0?2:i],&content);
         GtkWidget *button=make_button(i==0 ? "Sync Clock" : i==1 ? "Open Lighting" : "Open Screen",i==0?"view-refresh-symbolic":"go-next-symbolic");
         if(i==0) { ui->sync_button=button; g_signal_connect(button,"clicked",G_CALLBACK(on_sync_time_clicked),ui); }
-        else { g_object_set_data(G_OBJECT(button),"row-index",GINT_TO_POINTER(i)); g_signal_connect(button,"clicked",G_CALLBACK(open_shortcut),navigation); }
+        else { g_object_set_data(G_OBJECT(button),"page-name",(gpointer)names[i]); g_signal_connect(button,"clicked",G_CALLBACK(open_shortcut),navigation); }
         gtk_box_append(GTK_BOX(content),button); gtk_flow_box_insert(GTK_FLOW_BOX(quick),tile,-1);
     }
 
     // Lighting: keep the original effects on the first tab.
-    GtkWidget *lighting_tabs = gtk_stack_new();
+    GtkWidget *lighting_tabs = ui->lighting_tabs = gtk_stack_new();
     GtkWidget *lighting_switcher = gtk_stack_switcher_new();
     gtk_stack_switcher_set_stack(GTK_STACK_SWITCHER(lighting_switcher), GTK_STACK(lighting_tabs));
     gtk_box_append(GTK_BOX(pages[1]), lighting_switcher);
@@ -1197,7 +1268,7 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_widget_set_halign(ui->preview_badge,GTK_ALIGN_START);
     gtk_box_append(GTK_BOX(lighting_backdrop),ui->preview_badge);
     gtk_box_append(GTK_BOX(lighting_backdrop),label_new("Preview is an approximation of the keyboard's effect","muted"));
-    ui->lighting_stage=keyboard_stage(ui,1,330); gtk_box_append(GTK_BOX(lighting_backdrop),ui->lighting_stage);
+    ui->lighting_stage=keyboard_stage(ui,1,235); gtk_box_append(GTK_BOX(lighting_backdrop),ui->lighting_stage);
     ui->effect_flow=wrapping_flow(20,10);
     for(int i=0;i<20;i++) {
         GtkWidget *button=gtk_button_new(); add_class(button,"effect-tile"); GtkWidget *box=vbox_new(5);
@@ -1212,7 +1283,10 @@ static void activate(GtkApplication *app, gpointer user_data) {
         g_object_set_data(G_OBJECT(button),"mode",GINT_TO_POINTER(i));
         g_signal_connect(button,"clicked",G_CALLBACK(effect_selected),ui); gtk_flow_box_insert(GTK_FLOW_BOX(ui->effect_flow),button,-1);
     }
-    gtk_box_append(GTK_BOX(lighting_backdrop),ui->effect_flow); gtk_box_append(GTK_BOX(ordinary_lighting),lighting_backdrop);
+    ui->gallery = gtk_expander_new(L("Effects"));
+    gtk_expander_set_child(GTK_EXPANDER(ui->gallery), ui->effect_flow);
+    gtk_box_insert_child_after(GTK_BOX(lighting_backdrop), ui->gallery, ui->preview_badge);
+    gtk_box_append(GTK_BOX(ordinary_lighting), lighting_backdrop);
     GtkWidget *lighting_controls=vbox_new(12);
     gtk_box_append(GTK_BOX(ordinary_lighting),lighting_controls); ui->controls[0]=lighting_controls;
     ui->rgb_mode=make_combo(rgb_modes,20,11);
@@ -1235,8 +1309,8 @@ static void activate(GtkApplication *app, gpointer user_data) {
         gtk_box_append(GTK_BOX(card),label_new(labels[i],"section-title")); gtk_box_append(GTK_BOX(card),widgets[i]);
         gtk_flow_box_insert(GTK_FLOW_BOX(control_grid),card,-1);
     }
-    GtkWidget *apply_row=hbox_new(10);
-    GtkWidget *apply_hint=label_new("Changes are sent when you press Apply to Keyboard.","muted");
+    GtkWidget *apply_row=ui->effects_bar=hbox_new(10);
+    GtkWidget *apply_hint=ui->apply_hint=label_new("Changes are sent when you press Apply to Keyboard.","muted");
     gtk_widget_set_hexpand(apply_hint,TRUE); gtk_label_set_max_width_chars(GTK_LABEL(apply_hint),38);
     gtk_box_append(GTK_BOX(apply_row),apply_hint);
     ui->revert_button=make_button("Revert","edit-undo-symbolic"); g_signal_connect(ui->revert_button,"clicked",G_CALLBACK(revert_lighting),ui);
@@ -1244,9 +1318,9 @@ static void activate(GtkApplication *app, gpointer user_data) {
     g_signal_connect(ui->apply_rgb_button,"clicked",G_CALLBACK(on_apply_rgb_clicked),ui);
     gtk_widget_set_hexpand(ui->revert_button,FALSE); gtk_widget_set_hexpand(ui->apply_rgb_button,FALSE);
     gtk_box_append(GTK_BOX(apply_row),ui->revert_button); gtk_box_append(GTK_BOX(apply_row),ui->apply_rgb_button);
-    gtk_box_append(GTK_BOX(ordinary_lighting),apply_row);
+
     GtkWidget *profile_content=NULL;
-    GtkWidget *profile_panel=make_panel("Profiles","","view-grid-symbolic",&profile_content); gtk_box_append(GTK_BOX(ordinary_lighting),profile_panel);
+    GtkWidget *profile_panel=make_panel("Local profiles","","view-grid-symbolic",&profile_content); gtk_box_append(GTK_BOX(ordinary_lighting),profile_panel);
     ui->profiles_flow=wrapping_flow(4,8); gtk_box_append(GTK_BOX(profile_content),ui->profiles_flow);
     GtkWidget *profile_actions=wrapping_flow(4,8); ui->controls[1]=profile_actions;
     GtkWidget *save_profile=make_button("Save as New Profile…","list-add-symbolic");
@@ -1266,6 +1340,17 @@ static void activate(GtkApplication *app, gpointer user_data) {
     g_signal_connect(ui->rgb_color,"color-set",G_CALLBACK(lighting_changed),ui);
     ui->launch=current_lighting(ui);
     create_custom_lighting(GTK_STACK(lighting_tabs), ui);
+    ui->upload_bar = hbox_new(12);
+    GtkWidget *bars[] = {ui->upload_bar, apply_row, ui->per_key_apply, ui->keymap_bar, ui->status_row};
+    for (size_t i = 0; i < G_N_ELEMENTS(bars); i++) {
+        gtk_widget_set_margin_start(bars[i], 24);
+        gtk_widget_set_margin_end(bars[i], 24);
+        gtk_widget_set_margin_bottom(bars[i], 12);
+        gtk_box_append(GTK_BOX(detail), bars[i]);
+    }
+    g_signal_connect(ui->stack, "notify::visible-child-name", G_CALLBACK(update_action_bars), ui);
+    g_signal_connect(lighting_tabs, "notify::visible-child-name", G_CALLBACK(update_action_bars), ui);
+    update_action_bars(NULL, NULL, ui);
 
     // Display: exact encoded pixels in a framed screen and on the keyboard.
     GtkWidget *usb_note=requirement_note("Connect the keyboard with a USB-C cable to use these controls.");
@@ -1300,15 +1385,20 @@ static void activate(GtkApplication *app, gpointer user_data) {
     ui->clear_crop_button=make_button("Clear Crop","edit-undo-symbolic");
     g_signal_connect(ui->crop_button,"clicked",G_CALLBACK(on_edit_crop),ui);
     g_signal_connect(ui->clear_crop_button,"clicked",G_CALLBACK(on_clear_crop),ui);
-    gtk_box_append(GTK_BOX(file_row),ui->crop_button);
-    gtk_box_append(GTK_BOX(file_row),ui->clear_crop_button);
+    GtkWidget *crop_row = hbox_new(8);
+    gtk_box_append(GTK_BOX(crop_row), ui->crop_button);
+    gtk_box_append(GTK_BOX(crop_row), ui->clear_crop_button);
+    gtk_box_append(GTK_BOX(picture_content), crop_row);
     ui->fit_controls=segments(ui->fit_mode,1,fit_values,3,0);
-    gtk_box_append(GTK_BOX(picture_content),setting_row("Fit",ui->fit_controls)); gtk_box_append(GTK_BOX(picture_content),setting_row("Slot",ui->display_slot));
+    gtk_box_append(GTK_BOX(picture_content),setting_row("Fit",ui->fit_controls));
+    gtk_box_append(GTK_BOX(ui->upload_bar), label_new("Slot", "section-title"));
+    gtk_box_append(GTK_BOX(ui->upload_bar), ui->display_slot);
     g_signal_connect(ui->fit_mode,"changed",G_CALLBACK(fit_changed),ui);
     ui->upload_progress=gtk_progress_bar_new(); gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(ui->upload_progress),TRUE);
-    gtk_box_append(GTK_BOX(picture_content),ui->upload_progress);
+    gtk_widget_set_hexpand(ui->upload_progress, TRUE);
+    gtk_box_append(GTK_BOX(ui->upload_bar), ui->upload_progress);
     ui->upload_image_button=make_button("Upload to Keyboard","go-down-symbolic"); add_class(ui->upload_image_button,"suggested-action");
-    g_signal_connect(ui->upload_image_button,"clicked",G_CALLBACK(on_upload_image_clicked),ui); gtk_box_append(GTK_BOX(picture_content),ui->upload_image_button);
+    g_signal_connect(ui->upload_image_button,"clicked",G_CALLBACK(on_upload_image_clicked),ui); gtk_box_append(GTK_BOX(ui->upload_bar),ui->upload_image_button);
     GtkDropTarget *drop=gtk_drop_target_new(G_TYPE_FILE,GDK_ACTION_COPY); g_signal_connect(drop,"drop",G_CALLBACK(image_dropped),ui);
     gtk_widget_add_controller(pages[2],GTK_EVENT_CONTROLLER(drop));
     GtkWidget *clock_content=NULL; GtkWidget *clock_panel=make_panel("Screen clock","Wired operations require the keyboard over USB-C","preferences-system-time-symbolic",&clock_content);

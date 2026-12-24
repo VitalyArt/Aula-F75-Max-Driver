@@ -28,6 +28,7 @@ final class AppViewModel: ObservableObject {
 
     @Published var endpoints: [HIDEndpointInfo] = []
     @Published var wirelessEndpoints: [HIDEndpointInfo] = []
+    @Published var operationResult: String?
     @Published var logLines: [String] = []
     @Published var isWorking = false
     @Published var selectedFile: URL? {
@@ -82,7 +83,7 @@ final class AppViewModel: ObservableObject {
     private var reactiveTask: Task<Void, Never>?
     private var reactiveSessionID: UUID?
     private var reactiveUsesReceiver = false
-    private var lastPerKeyBrightness: Int?
+    @Published private(set) var lastPerKeyBrightness: Int?
     private var lightingBeforeOff: (settings: LightingSettings, perKey: Bool)?
 
     private static let macroLibraryKey = "keymap.f75max.macros"
@@ -139,6 +140,14 @@ final class AppViewModel: ObservableObject {
         !bluetoothBattery.connected && wirelessEndpoints.contains {
             $0.transport == "USB" && $0.usagePage == AulaConstants.wirelessRawUsagePage
         }
+    }
+
+    var connectionSummary: String {
+        var connections: [String] = []
+        if isWiredDevicePresent { connections.append("USB-C") }
+        if isDonglePresent { connections.append("2.4G") }
+        if bluetoothBattery.connected { connections.append("Bluetooth") }
+        return connections.isEmpty ? L10n.text("Not connected") : connections.joined(separator: " · ")
     }
 
     var displayedBatteryPercent: Int? {
@@ -398,6 +407,7 @@ final class AppViewModel: ObservableObject {
             let data = try JSONEncoder().encode(profile)
             UserDefaults.standard.set(data, forKey: Self.keymapProfileKey)
             keymapProfile = profile
+            keymapStatus = nil
         } catch {
             keymapStatus = L10n.format("Could not save the local keymap: %@", error.localizedDescription)
         }
@@ -442,6 +452,7 @@ final class AppViewModel: ObservableObject {
         keymapStatus = nil
         let layerName = layer.displayName
         runTask(startMessage: L10n.format("Sending %@ keymap…", layerName), onCompletion: { success in
+            self.operationResult = nil
             self.keymapStatus = success
                 ? L10n.format("%@ keymap sent. Test the changed keys.", layerName)
                 : L10n.format("The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again.", layerName)
@@ -562,7 +573,7 @@ final class AppViewModel: ObservableObject {
 
     /// True when the controls differ from what was last sent to the keyboard.
     var hasUnappliedLighting: Bool {
-        lastAppliedLighting != lightingSettings
+        lastPerKeyBrightness != nil || lastAppliedLighting != lightingSettings
     }
 
     /// Puts saved lighting values (a profile, or Revert) into the controls.
@@ -637,22 +648,27 @@ final class AppViewModel: ObservableObject {
         canConnectKeyboardConfiguration && !isWorking && reactiveMode == nil
     }
 
+    // Never use unsent editor values as the base of a hardware command.
+    private var quickLighting: LightingSettings {
+        lastAppliedLighting ?? launchLighting ?? lightingSettings
+    }
+
     var trayBrightness: Int {
-        lastPerKeyBrightness ?? (lastAppliedLighting ?? lightingSettings).brightness
+        lastPerKeyBrightness ?? quickLighting.brightness
     }
 
     var isTrayLightingOff: Bool {
-        lastPerKeyBrightness == nil && (lastAppliedLighting ?? lightingSettings).mode == 0
+        lastPerKeyBrightness == nil && quickLighting.mode == 0
     }
 
     func setTrayBrightness(_ brightness: Int) {
-        var settings = lastAppliedLighting ?? lightingSettings
+        var settings = quickLighting
         settings.brightness = brightness
         applyTrayLighting(settings, perKey: lastPerKeyBrightness != nil)
     }
 
     func toggleTrayLighting() {
-        var settings = lastAppliedLighting ?? lightingSettings
+        var settings = quickLighting
         if isTrayLightingOff {
             let restore = lightingBeforeOff ?? (launchLighting ?? settings, false)
             applyTrayLighting(restore.settings, perKey: restore.perKey)
@@ -660,20 +676,26 @@ final class AppViewModel: ObservableObject {
             settings.brightness = trayBrightness
             let restore = (settings, lastPerKeyBrightness != nil)
             settings.mode = 0
-            applyTrayLighting(settings) { self.lightingBeforeOff = restore }
+            applyTrayLighting(settings, restoreAfterOff: restore)
         }
     }
 
     func applyTrayLighting(
         _ settings: LightingSettings, perKey: Bool = false,
-        onSuccess: (@MainActor @Sendable () -> Void)? = nil
+        restoreAfterOff: (settings: LightingSettings, perKey: Bool)? = nil,
+        onEditorUpdate: (@MainActor @Sendable () -> Void)? = nil
     ) {
         guard canAdjustTrayLighting else { return }
+        let baseline = quickLighting
         trayLightingError = nil
         applyRGB(settings, perKey: perKey) { success in
             if success {
-                if perKey { self.rgbBrightness = settings.brightness } else { self.loadLighting(settings) }
-                onSuccess?()
+                if let restoreAfterOff { self.lightingBeforeOff = restoreAfterOff }
+                // Preserve edits made before or during the asynchronous write.
+                if self.lightingSettings == baseline {
+                    if perKey { self.rgbBrightness = settings.brightness } else { self.loadLighting(settings) }
+                    onEditorUpdate?()
+                }
             } else {
                 self.trayLightingError = L10n.text("Could not apply lighting. See the activity log.")
             }
@@ -715,7 +737,7 @@ final class AppViewModel: ObservableObject {
 
         let id = UUID()
         let useReceiver = !isKeymapDevicePresent
-        let restore = lastAppliedLighting ?? lightingSettings
+        let restore = quickLighting
         let perKeyBrightness = lastPerKeyBrightness
         let brightnessLevel = rgbBrightness
         let brightness = Double(brightnessLevel) / 5
@@ -898,6 +920,7 @@ final class AppViewModel: ObservableObject {
             return
         }
 
+        operationResult = nil
         isWorking = true
         appendLog(startMessage)
 
@@ -906,6 +929,7 @@ final class AppViewModel: ObservableObject {
             do {
                 let message = try await operation()
                 await MainActor.run {
+                    self.operationResult = message
                     self.appendLog(message)
                     onCompletion?(true)
                     self.isWorking = false
@@ -913,7 +937,9 @@ final class AppViewModel: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
-                    self.appendLog(L10n.format("Error: %@.", error.localizedDescription))
+                    let message = L10n.format("Error: %@.", error.localizedDescription)
+                    self.operationResult = message
+                    self.appendLog(message)
                     onCompletion?(false)
                     self.isWorking = false
                     self.refreshDeviceState(reason: .operationFinished)

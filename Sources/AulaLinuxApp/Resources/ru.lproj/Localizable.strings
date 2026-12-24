@@ -366,6 +366,27 @@
 "Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Подключите одну AULA F75 Max по USB-C или через её приёмник 2.4G.";
 "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Состояние слоя «%@» на клавиатуре неизвестно. Локальный профиль сохранён. Переподключите клавиатуру и примените профиль ещё раз.";
 
+"Open Aula" = "Открыть Aula";
+"Turn Lighting On" = "Включить подсветку";
+"Turn Lighting Off" = "Выключить подсветку";
+"No battery data" = "Нет данных о заряде";
+"Reactive: %@" = "Реактивная подсветка: %@";
+"Stop Reactive Lighting" = "Остановить реактивную подсветку";
+"Bluetooth connected" = "Bluetooth подключён";
+"Wireless" = "Беспроводное подключение";
+"Read over Bluetooth." = "Заряд читается по Bluetooth.";
+"Switch to 2.4G to use performance settings." = "Переключите клавиатуру в режим 2.4G, чтобы настроить производительность.";
+
+"Overview" = "Обзор";
+"Keys" = "Клавиши";
+"Response & Sleep" = "Отклик и сон";
+"Help" = "Помощь";
+"Apply profile now" = "Применить профиль сейчас";
+"Local profiles" = "Профили на компьютере";
+"Save and assign" = "Сохранить и назначить";
+"Last sent" = "Последняя отправка";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "По Bluetooth доступен только заряд. Для настройки подключите USB-C или переключитесь на 2,4 ГГц.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Инструкция";
 "guide.intro" = "Удерживайте Fn и нажмите указанную клавишу.";
@@ -410,13 +431,3 @@
 "guide.reset_note" = "Возвращает настройки клавиатуры к заводским. Пользовательские настройки будут потеряны.";
 "guide.reset" = "Сбросить настройки клавиатуры";
 "guide.manual" = "Открыть руководство F75 Max";
-"Open Aula" = "Открыть Aula";
-"Turn Lighting On" = "Включить подсветку";
-"Turn Lighting Off" = "Выключить подсветку";
-"No battery data" = "Нет данных о заряде";
-"Reactive: %@" = "Реактивная подсветка: %@";
-"Stop Reactive Lighting" = "Остановить реактивную подсветку";
-"Bluetooth connected" = "Bluetooth подключён";
-"Wireless" = "Беспроводное подключение";
-"Read over Bluetooth." = "Заряд читается по Bluetooth.";
-"Switch to 2.4G to use performance settings." = "Переключите клавиатуру в режим 2.4G, чтобы настроить производительность.";

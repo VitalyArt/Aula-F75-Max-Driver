@@ -29,13 +29,7 @@ struct PerKeyLightingView: View {
                 VStack(alignment: .leading) { colorControls }
             }
         }
-        HStack {
-            LightingTransferNote()
-            Spacer()
-            Button(L10n.text("Apply to Keyboard")) { model.applyPerKeyColors() }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.canConnectKeyboardConfiguration || model.isWorking)
-        }
+        LightingTransferNote()
     }
 
     @ViewBuilder private var colorControls: some View {

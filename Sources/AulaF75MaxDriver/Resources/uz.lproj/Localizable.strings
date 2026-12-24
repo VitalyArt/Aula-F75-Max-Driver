@@ -325,6 +325,16 @@
 "Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Bitta AULA F75 Max klaviaturasini USB-C yoki uning 2.4G qabul qilgichi orqali ulang.";
 "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Klaviaturadagi %@ qatlami tekshirilmadi. Mahalliy profil saqlandi. Klaviaturani qayta ulang va profilni qayta qo‘llang.";
 
+"Overview" = "Umumiy ko‘rinish";
+"Keys" = "Tugmalar";
+"Response & Sleep" = "Javob va uyqu";
+"Help" = "Yordam";
+"Apply profile now" = "Profilni hozir qo‘llash";
+"Local profiles" = "Mahalliy profillar";
+"Save and assign" = "Saqlash va biriktirish";
+"Last sent" = "Oxirgi yuborish";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "Bluetooth faqat quvvatni ko‘rsatadi. Sozlash uchun USB-C yoki 2,4 GHz dan foydalaning.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Klaviatura qo‘llanmasi";
 "guide.intro" = "Fn tugmasini ushlab, ko‘rsatilgan tugmani bosing.";

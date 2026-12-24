@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// What happens when the user picks a saved profile. Shared by the Lighting
-/// page and the Home switcher so both behave the same way.
+/// Profile selection inside the editor only changes the preview.
 @MainActor
 enum ProfileActions {
     /// True when the controls hold edits that are neither applied nor saved —
@@ -16,14 +15,9 @@ enum ProfileActions {
         return !matchesApplied && !matchesProfile && !isUntouchedDefault
     }
 
-    /// Loads the profile into the controls and sends it to the keyboard when
-    /// a compatible USB-C connection or receiver is available.
     static func select(_ profile: LightingProfile, model: AppViewModel, store: LightingProfileStore) {
         model.loadLighting(profile.settings)
         store.selectedID = profile.id
-        if model.canConnectKeyboardConfiguration && !model.isWorking {
-            model.applyRGB()
-        }
     }
 }
 
@@ -97,7 +91,7 @@ struct ProfilesPanel: View {
             }
             .padding(4)
         } label: {
-            Label(L10n.text("Profiles"), systemImage: "square.stack.3d.up")
+            Label(L10n.text("Local profiles"), systemImage: "square.stack.3d.up")
         }
         .sheet(item: $nameSheet) { mode in
             switch mode {
@@ -247,39 +241,25 @@ private struct ProfileNameSheet: View {
     }
 }
 
-/// A compact row of saved profiles for the Home page: one click switches the
-/// keyboard's lighting, with the same unsaved-edits check as the Lighting page.
+/// Overview shortcuts use the same immediate commands as the menu bar.
 struct ProfileSwitcherRow: View {
     @EnvironmentObject private var model: AppViewModel
     @EnvironmentObject private var store: LightingProfileStore
-    @State private var pendingProfile: LightingProfile?
 
     var body: some View {
-        if !store.profiles.isEmpty {
+        if !store.profiles.isEmpty && model.canConnectKeyboardConfiguration {
             GroupBox {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 10)], spacing: 10) {
-                        ForEach(store.profiles) { profile in
-                            ProfileChip(profile: profile, isSelected: profile.id == store.selectedID) {
-                                if ProfileActions.hasUnsavedEdits(model: model, store: store) {
-                                    pendingProfile = profile
-                                } else {
-                                    ProfileActions.select(profile, model: model, store: store)
-                                }
-                            }
+                    ForEach(store.profiles) { profile in
+                        ProfileChip(profile: profile, isSelected: model.lastPerKeyBrightness == nil &&
+                                    model.lastAppliedLighting == profile.settings) {
+                            model.applyTrayLighting(profile.settings) { store.selectedID = profile.id }
                         }
+                    }
                 }
+                .disabled(!model.canAdjustTrayLighting)
             } label: {
-                Label(L10n.text("Lighting Profiles"), systemImage: "square.stack.3d.up")
-            }
-            .confirmationDialog(
-                L10n.text("Discard your unsaved lighting changes?"),
-                isPresented: Binding(get: { pendingProfile != nil }, set: { if !$0 { pendingProfile = nil } }),
-                presenting: pendingProfile
-            ) { profile in
-                Button(L10n.text("Discard and Switch"), role: .destructive) {
-                    ProfileActions.select(profile, model: model, store: store)
-                }
-                Button(L10n.text("Cancel"), role: .cancel) {}
+                Label(L10n.text("Apply profile now"), systemImage: "square.stack.3d.up")
             }
         }
     }

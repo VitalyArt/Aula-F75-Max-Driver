@@ -8,6 +8,24 @@ final class LightingProfileStoreTests: XCTestCase {
 
     private let sample = LightingSettings(mode: 8, brightness: 3, speed: 2, direction: 1, colorful: false, red: 10, green: 20, blue: 30)
 
+    func testEditorSelectionLeavesQuickLightingIndependent() {
+        let store = LightingProfileStore(defaults: defaults, storageKey: key)
+        let model = AppViewModel()
+        let initialBrightness = model.trayBrightness
+        let profile = store.add(name: "Draft", settings: sample)
+        ProfileActions.select(profile, model: model, store: store)
+        XCTAssertEqual(model.lightingSettings, sample)
+        XCTAssertNil(model.lastAppliedLighting)
+        XCTAssertEqual(model.trayBrightness, initialBrightness)
+    }
+
+    func testNavigationKeepsOriginalShortcuts() {
+        XCTAssertEqual(SidebarPage.mainPages, [.home, .lighting, .keymap, .screen, .performance])
+        XCTAssertEqual(SidebarPage.allCases[8], .keymap)
+        XCTAssertEqual(SidebarPage.allCases[5].sidebarItem, .guide)
+        XCTAssertEqual(SidebarPage.allCases[6].sidebarItem, .guide)
+    }
+
     func testFirstLaunchSeedsThreeStarters() {
         let store = LightingProfileStore(defaults: defaults, storageKey: key)
         XCTAssertEqual(store.profiles.count, 3)

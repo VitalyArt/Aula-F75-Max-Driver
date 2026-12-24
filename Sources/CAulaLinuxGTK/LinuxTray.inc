@@ -68,7 +68,7 @@ static gboolean tray_can_adjust(AulaLinuxUI *ui) {
 }
 
 static LightingState tray_current_lighting(AulaLinuxUI *ui) {
-    LightingState settings = ui->has_applied ? ui->applied : current_lighting(ui);
+    LightingState settings = ui->has_applied ? ui->applied : ui->launch;
     if (ui->per_key_brightness > 0) {
         settings.mode = 0x80;
         settings.brightness = ui->per_key_brightness;
@@ -132,7 +132,7 @@ static void tray_refresh(AulaLinuxUI *ui) {
         const char *label = g_ptr_array_index(ui->profile_names, index);
         g_variant_builder_add(&profiles, "v", tray_menu_item(TRAY_PROFILE + index, label, enabled, -1, NULL));
     }
-    g_variant_builder_add(&rows, "v", tray_menu_item(TRAY_PROFILES, L("Profiles"),
+    g_variant_builder_add(&rows, "v", tray_menu_item(TRAY_PROFILES, L("Apply profile now"),
                                                    enabled && profile_count > 0, -1, &profiles));
     if (ui->tray_lighting_error)
         g_variant_builder_add(&rows, "v", tray_menu_item(TRAY_ERROR, ui->tray_lighting_error, FALSE, -1, NULL));
@@ -194,6 +194,10 @@ static void tray_activate_item(AulaLinuxUI *ui, int id) {
     }
     g_clear_pointer(&ui->tray_lighting_error, g_free);
     start_command_with_settings(ui, 4, &job);
+}
+
+static void apply_quick_profile(AulaLinuxUI *ui, int index) {
+    tray_activate_item(ui, TRAY_PROFILE + index);
 }
 
 static GVariant *tray_find_item(GVariant *item, int id) {

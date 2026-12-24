@@ -68,11 +68,12 @@ Choose the connection for the task you want to perform:
 
 On Android, connect either accessory through OTG and grant USB access. Open **Home** to check the connection status.
 
+- **Overview:** check connections and battery, then use **Apply profile now** to send a saved lighting profile immediately. In **Lighting → Effects**, selecting a local profile only changes the preview. Use **Apply to Keyboard** to send it. Quick actions preserve a pending edit in the editor.
 - **Desktop tray:** open Aula, check the battery, change brightness, switch saved lighting profiles, stop Reactive, or quit. On macOS the icon appears in the menu bar and the Dock icon follows the window. On Linux the icon appears on desktops with a StatusNotifier tray. Closing the window with a tray available keeps Aula and any running Reactive effect active.
 - **Lighting:** choose a built-in effect or open **Per Key** to assign colors to selected keys. On macOS and Linux, **Reactive** runs while the app is open. In **Music**, preview any of the six effects on the virtual keyboard with a silent demo. Connect over USB-C to run the selected effect with system audio. **CPU Load** supports USB-C and the 2.4G receiver. Over 2.4G, it sends at most one new color per second. Linux music lighting uses the default audio output through PulseAudio or PipeWire with its PulseAudio service.
 - **Screen:** choose a photo or GIF, crop the photo or select how the file fits the display, and upload it over USB. On desktop you can preview the animation; Android previews the first GIF frame.
 - **Clock:** connect the keyboard by USB and use the clock sync action.
-- **Key Mapping:** open the sidebar on macOS or Linux, or the **Keys** tab in the redesigned Android app. Select a layer and a key, then choose an action. **Apply Layer** writes the whole selected layer from the local profile over USB-C or 2.4G and may replace assignments made in other apps.
+- **Keys:** open **Keys** in the desktop sidebar or the **Keys** tab on Android. Select a layer and a key, then choose an action. **Apply Layer** writes the whole selected layer from the local profile over USB-C or 2.4G and may replace assignments made in other apps.
 
 ## Screenshots
 
@@ -96,11 +97,11 @@ On Android, connect either accessory through OTG and grant USB access. Open **Ho
 
 **Android cannot access the keyboard?** Confirm your device supports USB OTG, tap **Grant USB access**, and approve the prompt.
 
-**Battery is unavailable?** Switch the keyboard to 2.4G mode with its receiver connected, or pair the keyboard over Bluetooth and check Home or the desktop tray. On macOS, allow Aula to access Bluetooth so it can receive battery updates from the keyboard.
+**Battery is unavailable?** Switch the keyboard to 2.4G mode with its receiver connected, or pair the keyboard over Bluetooth and check Overview or the desktop tray. On macOS, allow Aula to access Bluetooth so it can receive battery updates from the keyboard.
 
 **Image upload or clock sync fails?** Use a USB data cable with the keyboard in wired mode. For uploads, try a small still image first.
 
-Still stuck? [Report a problem](https://github.com/VitalyArt/Aula-F75-Max-Driver/issues/new?template=bug_report.yml) with your operating system, app version, connection type, and the step that failed. The app's **Diagnostics** and **Activity Log** can help identify the problem.
+Still stuck? [Report a problem](https://github.com/VitalyArt/Aula-F75-Max-Driver/issues/new?template=bug_report.yml) with your operating system, app version, connection type, and the step that failed. On desktop, open **Help** for the keyboard guide, **Diagnostics** and **Activity Log**.
 
 ## For developers
 

@@ -299,6 +299,16 @@
 "Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Бір AULA F75 Max пернетақтасын USB-C немесе оның 2.4G қабылдағышы арқылы қосыңыз.";
 "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "Пернетақтадағы %@ қабаты тексерілмеді. Жергілікті профиль сақталды. Пернетақтаны қайта қосып, профильді қайта қолданыңыз.";
 
+"Overview" = "Шолу";
+"Keys" = "Пернелер";
+"Response & Sleep" = "Жауап және ұйқы";
+"Help" = "Көмек";
+"Apply profile now" = "Профильді қазір қолдану";
+"Local profiles" = "Жергілікті профильдер";
+"Save and assign" = "Сақтау және тағайындау";
+"Last sent" = "Соңғы жіберілім";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "Bluetooth тек зарядты көрсетеді. Баптау үшін USB-C немесе 2,4 ГГц қолданыңыз.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Пернетақта нұсқаулығы";
 "guide.intro" = "Fn пернесін ұстап, көрсетілген пернені басыңыз.";

@@ -57,7 +57,7 @@ struct MacroEditor: View {
             HStack {
                 Spacer()
                 Button(L10n.text("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(L10n.text("Save")) { save() }
+                Button(L10n.text("Save and assign")) { save() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(monitor != nil || !macro.hasBalancedEvents || macro.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
