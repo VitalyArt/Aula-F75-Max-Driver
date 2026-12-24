@@ -34,7 +34,7 @@ struct TrayMenu: View {
             model.toggleTrayLighting()
         }
         .disabled(!model.canAdjustTrayLighting)
-        Menu(L10n.text("Profiles")) {
+        Menu(L10n.text("Apply profile now")) {
             ForEach(profiles.profiles) { profile in
                 Button(profile.name) {
                     model.applyTrayLighting(profile.settings) {

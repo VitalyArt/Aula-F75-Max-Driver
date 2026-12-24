@@ -6,9 +6,9 @@ import SwiftUI
 /// because the keyboard takes the whole lighting profile in one command.
 struct LightingView: View {
     @EnvironmentObject private var model: AppViewModel
-    @State private var section = Section.effects
+    @Binding var section: Section
 
-    private enum Section: Hashable { case effects, perKey, reactive }
+    enum Section: Hashable { case effects, perKey, reactive }
 
     var body: some View {
         ScrollView {
@@ -25,7 +25,6 @@ struct LightingView: View {
                     DeviceRequirementNote(.keyboardConfiguration)
                     stage
                     controls
-                    actionRow
                     ProfilesPanel()
                 case .perKey:
                     PerKeyLightingView()
@@ -35,6 +34,23 @@ struct LightingView: View {
             }
             .pageColumn()
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if section == .effects {
+                actionRow
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 12)
+                    .background(.bar)
+            } else if section == .perKey {
+                Button(L10n.text("Apply to Keyboard")) { model.applyPerKeyColors() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!model.canConnectKeyboardConfiguration || model.isWorking)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 12)
+                    .background(.bar)
+            }
+        }
+        .onChange(of: section) { _, _ in model.operationResult = nil }
         .scrollBounceBehavior(.basedOnSize)
         .navigationTitle(SidebarPage.lighting.title)
     }
@@ -61,10 +77,12 @@ struct LightingView: View {
                 }
                 .animation(.easeInOut(duration: 0.2), value: model.hasUnappliedLighting)
 
-                KeyboardStageView(settings: model.lightingSettings)
-                    .frame(maxHeight: 380)
+                DisclosureGroup(L10n.text("Effects") + " · " + WirelessAulaLabels.rgbModeTitle(model.rgbMode)) {
+                    effectStrip.padding(.top, 10)
+                }
 
-                effectStrip
+                KeyboardStageView(settings: model.lightingSettings)
+                    .frame(maxHeight: 280)
             }
         }
     }
@@ -148,7 +166,7 @@ struct LightingView: View {
 
     private var actionRow: some View {
         HStack {
-            Text(L10n.text("Changes are sent when you press Apply to Keyboard."))
+            Text(L10n.text(model.hasUnappliedLighting ? "Preview · not applied" : "Last sent"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()

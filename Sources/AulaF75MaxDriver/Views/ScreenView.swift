@@ -20,6 +20,30 @@ struct ScreenView: View {
             }
             .pageColumn()
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack(spacing: 12) {
+                Stepper(L10n.text("Slot") + " · " + String(model.slot), value: $model.slot, in: 1...255)
+                    .fixedSize()
+                    .disabled(isLocked)
+                Spacer()
+                if model.progress.totalChunks > 0 {
+                    ProgressView(value: model.progress.fraction)
+                        .frame(maxWidth: 140)
+                        .accessibilityLabel(L10n.text("Upload progress"))
+                        .help(uploadProgressText)
+                }
+                Button {
+                    model.uploadSelectedImage()
+                } label: {
+                    Label(L10n.text("Upload to Keyboard"), systemImage: "display.and.arrow.down")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isLocked || model.selectedFile == nil)
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 12)
+            .background(.bar)
+        }
         .scrollBounceBehavior(.basedOnSize)
         .navigationTitle(SidebarPage.screen.title)
         .trackingWindowVisibility($isWindowVisible)
@@ -152,33 +176,7 @@ struct ScreenView: View {
                     .disabled(model.isWorking || model.photoCrop != nil)
                 }
                 Divider()
-                CardRow(title: L10n.text("Slot")) {
-                    Stepper("\(model.slot)", value: $model.slot, in: 1...255)
-                        .disabled(isLocked)
-                }
-                if model.progress.totalChunks > 0 {
-                    CardRow(title: L10n.text("Upload progress")) {
-                        HStack {
-                            ProgressView(value: model.progress.fraction)
-                                .frame(maxWidth: 200)
-                            Text(uploadProgressText)
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                HStack {
-                    CardFootnote(L10n.text("PNG, JPEG, GIF, BMP, TIFF or WebP. Shown at 128 × 128."))
-                    Spacer()
-                    Button {
-                        model.uploadSelectedImage()
-                    } label: {
-                        Label(L10n.text("Upload to Keyboard"), systemImage: "display.and.arrow.down")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isLocked || model.selectedFile == nil)
-                }
-                .padding(.top, 4)
+                CardFootnote(L10n.text("PNG, JPEG, GIF, BMP, TIFF or WebP. Shown at 128 × 128."))
             }
         } label: {
             Label(L10n.text("Picture"), systemImage: "photo")

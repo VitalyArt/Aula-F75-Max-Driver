@@ -51,40 +51,34 @@ struct DeviceRequirementNote: View {
     }
 }
 
-/// A floating pill at the bottom of every page showing the latest result, so
-/// users see whether an action worked without opening the Activity Log.
-/// Clicking it opens the log.
+/// Keep background monitoring messages in the log.
 struct StatusBar: View {
     @EnvironmentObject private var model: AppViewModel
     @Binding var selection: SidebarPage?
 
     var body: some View {
-        Button {
-            selection = .activityLog
-        } label: {
-            HStack(spacing: 8) {
-                if model.isWorking {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(L10n.text("Working…"))
-                } else {
-                    Image(systemName: "text.alignleft")
-                    Text(model.logLines.last ?? L10n.text("No activity yet"))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+        HStack {
+            if model.isWorking {
+                ProgressView().controlSize(.small)
+                Text(L10n.text("Working…"))
+            } else if let result = model.operationResult {
+                Button {
+                    selection = .activityLog
+                    model.operationResult = nil
+                } label: {
+                    Label(result, systemImage: "list.bullet.rectangle").lineLimit(2)
                 }
+                .help(L10n.text("Open Activity Log"))
+                Spacer()
+                Button { model.operationResult = nil } label: {
+                    Image(systemName: "xmark")
+                }
+                .accessibilityLabel(L10n.text("Dismiss"))
             }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .frame(maxWidth: 640)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help(L10n.text("Open Activity Log"))
+        .font(.callout)
+        .foregroundStyle(.secondary)
     }
 }
 

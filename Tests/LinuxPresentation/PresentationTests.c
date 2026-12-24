@@ -94,12 +94,8 @@ static void wait_preview(AulaLinuxUI *ui) {
 }
 static void choose_page(AulaLinuxUI *ui,int index) {
     const char *names[] = {"home", "lighting", "screen", "performance", "settings", "diagnostics", "log", "guide"};
-    for (int i=0;;i++) {
-        GtkListBoxRow *row=gtk_list_box_get_row_at_index(ui->navigation,i);
-        assert(row);
-        const char *name=g_object_get_data(G_OBJECT(row),"page-name");
-        if (name && strcmp(name,names[index])==0) { gtk_list_box_select_row(ui->navigation,row); return; }
-    }
+    navigate(ui->navigation, names[index]);
+    assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack), names[index]));
 }
 static void record_animation(AulaLinuxUI *ui,const char *name) {
     (void)ui;
@@ -152,6 +148,7 @@ int main(int argc,char **argv) {
     assert(!gtk_widget_get_sensitive(ui->keymap_apply));
     page_shortcuts(NULL,GDK_KEY_9,0,GDK_CONTROL_MASK,ui->navigation);
     assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack),"keymap"));
+    assert(gtk_widget_get_visible(ui->keymap_bar) && !gtk_widget_get_visible(ui->effects_bar));
     assert(gtk_widget_get_visible(ui->keymap_note));
     assert(gtk_widget_get_prev_sibling(ui->keymap_note)==NULL);
     int key_index = keymap_choice(ui->keymap_key, -1);
@@ -218,7 +215,10 @@ int main(int argc,char **argv) {
     GtkFlowBoxChild *tile=gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(ui->effect_flow),19);
     g_signal_emit_by_name(gtk_flow_box_child_get_child(GTK_FLOW_BOX_CHILD(tile)),"clicked");
     assert(current_lighting(ui).mode==19 && sent_rgb==0);
-    select_profile(ui,0); wait_command(ui);
+    assert(tray_current_lighting(ui).mode != 19);
+    select_profile(ui,0);
+    assert(!ui->busy && sent_rgb==0 && current_lighting(ui).brightness==4);
+    apply_quick_profile(ui,0); wait_command(ui);
     assert(sent_rgb==1 && current_lighting(ui).brightness==4);
     ui->has_applied=FALSE;
     mock_keymap=0; mock_dongle=1; refresh_status(ui);
@@ -275,7 +275,11 @@ int main(int argc,char **argv) {
     assert(!gtk_widget_get_sensitive(ui->reactive_toggle));
     GtkStack *lighting_tabs=GTK_STACK(gtk_widget_get_ancestor(ui->music_stage,GTK_TYPE_STACK));
     choose_page(ui,1);
+    assert(gtk_widget_get_visible(ui->effects_bar));
+    gtk_stack_set_visible_child_name(lighting_tabs,"per-key");
+    assert(gtk_widget_get_visible(ui->per_key_apply) && !gtk_widget_get_visible(ui->effects_bar));
     gtk_stack_set_visible_child_name(lighting_tabs,"reactive");
+    assert(!gtk_widget_get_visible(ui->per_key_apply) && !gtk_widget_get_visible(ui->effects_bar));
     pump(150);
     assert(gtk_widget_get_mapped(ui->music_stage));
     screenshot(ui,"music-preview.png");
@@ -333,7 +337,10 @@ int main(int argc,char **argv) {
         choose_page(ui,i);
         char name[64]; snprintf(name,sizeof(name),"%s.png",pages[i]); screenshot(ui,name);
     }
-    // Adding the guide must preserve existing numeric navigation.
+    assert(gtk_widget_get_visible(ui->help_tabs) && !gtk_widget_get_visible(ui->status_row));
+    g_signal_emit_by_name(ui->help_buttons[2], "clicked");
+    assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack), "log"));
+    // Help tabs must preserve existing numeric navigation.
     page_shortcuts(NULL,GDK_KEY_6,0,GDK_CONTROL_MASK,ui->navigation);
     assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack),"diagnostics"));
     page_shortcuts(NULL,GDK_KEY_7,0,GDK_CONTROL_MASK,ui->navigation);
@@ -373,6 +380,8 @@ int main(int argc,char **argv) {
     tray_activate_item(ui,TRAY_PROFILE); wait_command(ui);
     assert(ui->selected_profile==0 && lighting_equal(ui->applied,current_lighting(ui)));
     int original_mode=ui->applied.mode;
+    gtk_combo_box_set_active(GTK_COMBO_BOX(ui->rgb_mode),19);
+    LightingState draft=current_lighting(ui);
     fail_rgb=TRUE; tray_activate_item(ui,TRAY_LEVEL+2); wait_command(ui);
     assert(ui->tray_lighting_error && ui->applied.brightness==4 && current_lighting(ui).brightness==4);
     fail_rgb=FALSE; tray_activate_item(ui,TRAY_LEVEL+2); wait_command(ui);
@@ -381,6 +390,8 @@ int main(int argc,char **argv) {
     assert(ui->applied.mode==0);
     tray_activate_item(ui,TRAY_TOGGLE); wait_command(ui);
     assert(ui->applied.mode==original_mode && ui->applied.brightness==2);
+    assert(lighting_equal(current_lighting(ui),draft));
+    assert(gtk_widget_get_visible(ui->preview_badge));
     tray_activate_item(ui,TRAY_OPEN);
     assert(gtk_widget_get_visible(GTK_WIDGET(window)));
     start_command(ui,10); wait_command(ui);

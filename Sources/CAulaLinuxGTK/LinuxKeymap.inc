@@ -26,6 +26,13 @@ static void update_keymap_controls(AulaLinuxUI *ui) {
         gtk_widget_set_visible(ui->macro_edit, keymap_choice(ui->keymap_action, -1) >= 256);
         gtk_widget_set_sensitive(ui->macro_edit, editable);
     }
+    int layer = selected_index(ui->keymap_layer, 0);
+    gboolean has_macros = FALSE;
+    for (int key = 0; key < preview_key_count && !has_macros; key++)
+        has_macros = aula_keymap_current(layer, key) >= 256;
+    gtk_label_set_text(GTK_LABEL(ui->keymap_scope), L(has_macros ?
+        "Applying replaces the selected layer and the keyboard’s macro library with your local profile." :
+        "The editor shows your local profile. Applying writes the entire selected layer to the keyboard."));
     gtk_widget_set_sensitive(ui->keymap_apply, editable && can_configure_keyboard(ui));
     gtk_widget_set_visible(ui->keymap_note, !can_configure_keyboard(ui));
 }
@@ -53,6 +60,7 @@ static void on_keymap_action(GtkComboBox *combo, gpointer data) {
     int layer = selected_index(ui->keymap_layer, 0);
     int index = keymap_choice(ui->keymap_key, -1);
     char error[512] = {0};
+    gtk_label_set_text(GTK_LABEL(ui->keymap_status), "");
     if (!aula_keymap_edit(layer, index, atoi(id), error, sizeof(error))) {
         char status[768];
         format_localized(status, sizeof(status), "Could not save the local keymap: %@", error);
@@ -177,10 +185,12 @@ static void create_keymap(GtkWidget *page, AulaLinuxUI *ui) {
     ui->keymap_apply = make_button("Apply Layer…", "emblem-ok-symbolic");
     add_class(ui->keymap_apply, "suggested-action");
     gtk_box_append(GTK_BOX(buttons), ui->keymap_restore);
-    gtk_box_append(GTK_BOX(buttons), ui->keymap_apply);
     gtk_box_append(GTK_BOX(page), buttons);
-    gtk_box_append(GTK_BOX(page), label_new(
-        "The editor shows your local profile. Applying writes the entire selected layer to the keyboard.", "muted"));
+    ui->keymap_bar = hbox_new(12);
+    ui->keymap_scope = label_new("", "muted");
+    gtk_widget_set_hexpand(ui->keymap_scope, TRUE);
+    gtk_box_append(GTK_BOX(ui->keymap_bar), ui->keymap_scope);
+    gtk_box_append(GTK_BOX(ui->keymap_bar), ui->keymap_apply);
     ui->keymap_status = label_new("", NULL);
     gtk_box_append(GTK_BOX(page), ui->keymap_status);
 

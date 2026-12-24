@@ -3,8 +3,8 @@ import SwiftUI
 
 struct KeymapView: View {
     @EnvironmentObject private var model: AppViewModel
-    @State private var layer = KeymapLayer.base
-    @State private var keyID = "Q"
+    @Binding var layer: KeymapLayer
+    @Binding var keyID: String
     @State private var confirmApply = false
     @State private var editingMacro: KeyboardMacro?
 
@@ -71,24 +71,14 @@ struct KeymapView: View {
                                 Button(L10n.text("Edit Macro…")) { editingMacro = macro }
                             }
                             Spacer()
-                        }
-
-                        HStack {
                             Button(L10n.text("Restore Factory Action")) {
                                 assignment.wrappedValue = nil
                             }
                             .disabled(assignment.wrappedValue == nil)
-                            Spacer()
-                            Button(L10n.text("Apply Layer…")) { confirmApply = true }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(!model.canConnectKeyboardConfiguration)
                         }
                     }
                 }
 
-                Text(L10n.text("The editor shows your local profile. Applying writes the entire selected layer to the keyboard."))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
                 if let status = model.keymapStatus {
                     Text(status)
                         .font(.callout)
@@ -98,6 +88,23 @@ struct KeymapView: View {
             .disabled(model.isWorking)
             .padding(.horizontal, 28)
             .padding(.vertical, 16)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack(spacing: 12) {
+                Text(L10n.text(model.hasMacroAssignments(layer)
+                    ? "Applying replaces the selected layer and the keyboard’s macro library with your local profile."
+                    : "The editor shows your local profile. Applying writes the entire selected layer to the keyboard."))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button(L10n.text("Apply Layer…")) { confirmApply = true }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.isWorking || !model.canConnectKeyboardConfiguration)
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 12)
+            .background(.bar)
         }
         .sheet(item: $editingMacro) { macro in
             let targetKey = keyID

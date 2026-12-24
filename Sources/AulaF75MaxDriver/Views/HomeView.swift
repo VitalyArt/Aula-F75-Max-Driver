@@ -10,6 +10,9 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 summaryCard
+                if model.bluetoothBattery.connected && !model.canConnectKeyboardConfiguration {
+                    Text(L10n.text("Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard.")).foregroundStyle(.secondary)
+                }
                 ProfileSwitcherRow()
                 quickActions
             }
@@ -22,9 +25,6 @@ struct HomeView: View {
     private var summaryCard: some View {
         StageBackdrop {
             VStack(spacing: 16) {
-                KeyboardStageView(settings: model.lastAppliedLighting ?? Self.idleLighting)
-                    .frame(maxHeight: 360)
-
                 HStack(alignment: .center, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Aula F75 Max")
@@ -53,6 +53,9 @@ struct HomeView: View {
                             .font(.system(size: 34, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(model.batteryStatusColor)
+                        if model.bluetoothBattery.connected || model.isDonglePresent {
+                            Text(model.bluetoothBattery.connected ? "Bluetooth" : "2.4G").font(.caption)
+                        }
                         Button {
                             model.queryBattery()
                         } label: {
@@ -65,12 +68,6 @@ struct HomeView: View {
             }
         }
     }
-
-    /// Shown on the Home keyboard until lighting is applied in this session:
-    /// a slow, dim white breath that reads as "idle".
-    private static let idleLighting = LightingSettings(
-        mode: 7, brightness: 2, speed: 2, direction: 0, colorful: false, red: 255, green: 255, blue: 255
-    )
 
     private var quickActions: some View {
         HStack(alignment: .top, spacing: 12) {

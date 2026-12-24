@@ -204,7 +204,7 @@ static void toggle_reactive(GtkButton *button, gpointer data) {
     job->music_effect = selected_index(ui->music_effect, 0);
     job->wireless = ui->reactive_wireless;
     job->brightness_limit = current_lighting(ui).brightness;
-    job->restore = ui->has_applied ? ui->applied : current_lighting(ui);
+    job->restore = ui->has_applied ? ui->applied : ui->launch;
     if (ui->per_key_brightness > 0)
         job->restore = (LightingState){.mode=0x80, .brightness=ui->per_key_brightness};
     gtk_label_set_text(GTK_LABEL(ui->reactive_status),
@@ -372,7 +372,7 @@ static void create_custom_lighting(GtkStack *stack, AulaLinuxUI *ui) {
     ui->per_key_apply = make_button("Apply to Keyboard", "emblem-ok-symbolic");
     add_class(ui->per_key_apply, "suggested-action");
     g_signal_connect(ui->per_key_apply, "clicked", G_CALLBACK(apply_per_key), ui);
-    gtk_box_append(GTK_BOX(keys), ui->per_key_apply);
+
     gtk_stack_add_titled(stack, keys, "per-key", L("Per Key"));
 
     GtkWidget *reactive = vbox_new(12);

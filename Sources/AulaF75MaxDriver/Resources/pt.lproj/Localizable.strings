@@ -369,3 +369,13 @@
 "guide.reset_note" = "Restaura os padrões de fábrica do teclado. Suas configurações personalizadas serão perdidas.";
 "guide.reset" = "Restaurar configurações do teclado";
 "guide.manual" = "Abrir manual do F75 Max";
+
+"Overview" = "Visão geral";
+"Keys" = "Teclas";
+"Response & Sleep" = "Resposta e suspensão";
+"Help" = "Ajuda";
+"Apply profile now" = "Aplicar perfil agora";
+"Local profiles" = "Perfis locais";
+"Save and assign" = "Salvar e atribuir";
+"Last sent" = "Último envio";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "Bluetooth só indica a bateria. Use USB-C ou mude para 2,4 GHz para configurar o teclado.";

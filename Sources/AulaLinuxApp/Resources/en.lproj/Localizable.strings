@@ -395,3 +395,13 @@
 "No battery data" = "No battery data";
 "Reactive: %@" = "Reactive: %@";
 "Stop Reactive Lighting" = "Stop Reactive Lighting";
+
+"Overview" = "Overview";
+"Keys" = "Keys";
+"Response & Sleep" = "Response & Sleep";
+"Help" = "Help";
+"Apply profile now" = "Apply profile now";
+"Local profiles" = "Local profiles";
+"Save and assign" = "Save and assign";
+"Last sent" = "Last sent";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard.";

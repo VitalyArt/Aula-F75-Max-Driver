@@ -301,7 +301,10 @@ static void effect_selected(GtkButton *button, gpointer data) {
 static void update_lighting_preview(AulaLinuxUI *ui) {
     if(!ui->rgb_mode || ui->loading_controls) return;
     LightingState current=current_lighting(ui);
-    gboolean dirty=!ui->has_applied || !lighting_equal(current,ui->applied);
+    gboolean dirty=ui->per_key_brightness || !ui->has_applied || !lighting_equal(current,ui->applied);
+    gtk_label_set_text(GTK_LABEL(ui->apply_hint), L(dirty ? "Preview · not applied" : "Last sent"));
+    g_autofree char *caption = g_strdup_printf("%s · %s", L("Effects"), L(rgb_modes[current.mode]));
+    gtk_expander_set_label(GTK_EXPANDER(ui->gallery), caption);
     gtk_widget_set_visible(ui->preview_badge,dirty);
     gtk_widget_set_sensitive(ui->revert_button,ui->has_applied && dirty && !ui->busy);
     gtk_widget_set_sensitive(ui->rgb_color,!current.colorful && !ui->busy);
@@ -348,7 +351,6 @@ static void select_profile(AulaLinuxUI *ui, int index) {
     if(aula_profiles(0,index,NULL,v,name,sizeof(name))<0) { append_log(ui,name); return; }
     ui->selected_profile=index; ui->selected_profile_settings=values_state(v); ui->has_profile_settings=TRUE;
     load_lighting(ui,ui->selected_profile_settings); refresh_profiles(ui);
-    if (can_configure_keyboard(ui) && !ui->busy) start_command(ui,4);
 }
 
 static void profile_confirmation_done(GObject *object, GAsyncResult *result, gpointer data) {
@@ -376,6 +378,10 @@ static void confirm_profile(AulaLinuxUI *ui, int kind, int index) {
 static void profile_clicked(GtkButton *button, gpointer data) {
     AulaLinuxUI *ui=data; if(ui->busy) return;
     int index=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"profile-index"));
+    if (g_object_get_data(G_OBJECT(button), "quick")) {
+        apply_quick_profile(ui, index);
+        return;
+    }
     LightingState current=current_lighting(ui);
     gboolean saved=ui->has_profile_settings && lighting_equal(current,ui->selected_profile_settings);
     gboolean applied=ui->has_applied && lighting_equal(current,ui->applied);
@@ -403,6 +409,7 @@ static void refresh_profiles(AulaLinuxUI *ui) {
     int count=aula_profiles(0,-1,NULL,values,name,sizeof(name));
     if(count<0) { append_log(ui,name); count=0; }
     ui->profile_count=count;
+    gtk_widget_set_visible(ui->home_profiles_panel, count > 0 && can_configure_keyboard(ui));
     g_clear_pointer(&ui->profile_names, g_ptr_array_unref);
     ui->profile_names=g_ptr_array_new_with_free_func(g_free);
     for(int f=0;f<2;f++) {
@@ -421,7 +428,9 @@ static void refresh_profiles(AulaLinuxUI *ui) {
             gtk_button_set_child(GTK_BUTTON(button),box);
             g_object_set_data(G_OBJECT(button),"profile-index",GINT_TO_POINTER(i));
             g_signal_connect(button,"clicked",G_CALLBACK(profile_clicked),ui);
-            if(i==ui->selected_profile) add_class(button,"selected-effect");
+            g_object_set_data(G_OBJECT(button), "quick", GINT_TO_POINTER(f));
+            if (f ? (ui->has_applied && !ui->per_key_brightness && lighting_equal(*state, ui->applied))
+                  : i == ui->selected_profile) add_class(button, "selected-effect");
             gtk_widget_set_sensitive(button,!ui->busy);
             gtk_flow_box_insert(GTK_FLOW_BOX(flow),button,-1);
         }
@@ -588,8 +597,7 @@ static gboolean animate_previews(gpointer data) {
         if(g_get_monotonic_time()-ui->last_clock_redraw < 60*G_USEC_PER_SEC) return G_SOURCE_CONTINUE;
         ui->last_clock_redraw=g_get_monotonic_time();
     }
-    if(!g_strcmp0(page,"home")) gtk_widget_queue_draw(ui->home_stage);
-    else if(!g_strcmp0(page,"lighting")) {
+    if(!g_strcmp0(page,"lighting")) {
         if(gtk_widget_get_mapped(ui->lighting_stage)) gtk_widget_queue_draw(ui->lighting_stage);
         if(gtk_widget_get_mapped(ui->music_stage)) gtk_widget_queue_draw(ui->music_stage);
     }
@@ -665,6 +673,9 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
     }
     gboolean success=g_task_propagate_boolean(G_TASK(result),NULL);
     ui->busy=FALSE;
+    // Compare before replacing the confirmed state. A quick action must never discard a draft.
+    gboolean follow_quick = job->from_tray && lighting_equal(current_lighting(ui),
+        ui->has_applied ? ui->applied : ui->launch);
     if(success && job->kind==4) {
         if (job->lighting.mode == 0x80) {
             ui->per_key_brightness = job->lighting.brightness;
@@ -677,7 +688,7 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
     if (job->from_tray) {
         g_free(ui->tray_lighting_error);
         ui->tray_lighting_error = success ? NULL : g_strdup(job->result);
-        if (success) {
+        if (success && follow_quick) {
             if (job->lighting.mode == 0x80)
                 gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->rgb_brightness), job->lighting.brightness);
             else
@@ -687,10 +698,10 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
                 ui->selected_profile_settings = job->lighting;
                 ui->has_profile_settings = TRUE;
             }
-            if (job->tray_turning_off) {
-                ui->lighting_before_off = job->lighting_before_off;
-                ui->has_lighting_before_off = TRUE;
-            }
+        }
+        if (success && job->tray_turning_off) {
+            ui->lighting_before_off = job->lighting_before_off;
+            ui->has_lighting_before_off = TRUE;
         }
     }
     if(success && job->kind==10) ui->per_key_brightness=job->lighting.brightness;
@@ -717,6 +728,12 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
             "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again.",
             job->keymap_layer == 0 ? L("Base") : "Fn");
         gtk_label_set_text(GTK_LABEL(ui->keymap_status), status);
+    }
+    if (job->kind == 9) {
+        gtk_widget_set_visible(ui->status_row, FALSE);
+    } else if (job->kind != 8) {
+        gtk_label_set_text(GTK_LABEL(ui->status_message), job->result[0] ? job->result : L("No output."));
+        gtk_widget_set_visible(ui->status_row, TRUE);
     }
     append_log(ui,job->result[0] ? job->result : L("No output."));
     for(int i=0;i<7;i++) if(ui->controls[i]) gtk_widget_set_sensitive(ui->controls[i],TRUE);
@@ -752,7 +769,10 @@ static void start_command_with_settings(AulaLinuxUI *ui, int kind, const Command
     if(kind==9) job->keymap_layer=selected_index(ui->keymap_layer,0);
     if(kind==1) { job->bytes=g_bytes_ref(ui->display_bytes); job->slot=gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(ui->display_slot)); }
     ui->busy=TRUE; update_status_widgets(ui);
-    gtk_label_set_text(GTK_LABEL(ui->status_message),L("Working…"));
+    if (kind != 8) {
+        gtk_label_set_text(GTK_LABEL(ui->status_message),L("Working…"));
+        gtk_widget_set_visible(ui->status_row, TRUE);
+    }
     for(int i=0;i<7;i++) if(ui->controls[i]) gtk_widget_set_sensitive(ui->controls[i],FALSE);
     gtk_widget_set_sensitive(ui->language_combo,FALSE);
     update_lighting_preview(ui); refresh_profiles(ui);
@@ -843,13 +863,8 @@ static gboolean page_shortcuts(GtkEventControllerKey *controller, guint key, gui
     GtkListBox *navigation=data;
     if(key>=GDK_KEY_1 && key<=GDK_KEY_9) {
         const char *names[] = {"home", "lighting", "screen", "performance", "settings", "diagnostics", "log", "guide", "keymap"};
-        const char *target = names[key-GDK_KEY_1];
-        for (int i=0;;i++) {
-            GtkListBoxRow *row = gtk_list_box_get_row_at_index(navigation,i);
-            if (!row) break;
-            const char *name = g_object_get_data(G_OBJECT(row), "page-name");
-            if (name && strcmp(name,target)==0) { gtk_list_box_select_row(navigation,row); return TRUE; }
-        }
+        navigate(navigation, names[key-GDK_KEY_1]);
+        return TRUE;
     }
     return FALSE;
 }

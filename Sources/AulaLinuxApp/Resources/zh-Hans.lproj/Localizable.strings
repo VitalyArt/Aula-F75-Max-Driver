@@ -343,3 +343,13 @@
 "guide.reset_note" = "将键盘恢复为出厂设置。自定义设置将丢失。";
 "guide.reset" = "重置键盘设置";
 "guide.manual" = "打开 F75 Max 说明书";
+
+"Overview" = "概览";
+"Keys" = "按键";
+"Response & Sleep" = "响应与休眠";
+"Help" = "帮助";
+"Apply profile now" = "立即应用配置";
+"Local profiles" = "本地配置";
+"Save and assign" = "保存并分配";
+"Last sent" = "上次发送";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "蓝牙仅显示电量。请连接 USB-C 或切换到 2.4G 以配置键盘。";

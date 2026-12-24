@@ -420,3 +420,13 @@
 "Wireless" = "Беспроводное подключение";
 "Read over Bluetooth." = "Заряд читается по Bluetooth.";
 "Switch to 2.4G to use performance settings." = "Переключите клавиатуру в режим 2.4G, чтобы настроить производительность.";
+
+"Overview" = "Обзор";
+"Keys" = "Клавиши";
+"Response & Sleep" = "Отклик и сон";
+"Help" = "Помощь";
+"Apply profile now" = "Применить профиль сейчас";
+"Local profiles" = "Профили на компьютере";
+"Save and assign" = "Сохранить и назначить";
+"Last sent" = "Последняя отправка";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "По Bluetooth доступен только заряд. Для настройки подключите USB-C или переключитесь на 2,4 ГГц.";

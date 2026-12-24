@@ -369,3 +369,13 @@
 "guide.reset_note" = "Klaviatura zavod sozlamalariga qaytadi. Shaxsiy sozlamalaringiz yo‘qoladi.";
 "guide.reset" = "Klaviatura sozlamalarini tiklash";
 "guide.manual" = "F75 Max qo‘llanmasini ochish";
+
+"Overview" = "Umumiy ko‘rinish";
+"Keys" = "Tugmalar";
+"Response & Sleep" = "Javob va uyqu";
+"Help" = "Yordam";
+"Apply profile now" = "Profilni hozir qo‘llash";
+"Local profiles" = "Mahalliy profillar";
+"Save and assign" = "Saqlash va biriktirish";
+"Last sent" = "Oxirgi yuborish";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "Bluetooth faqat quvvatni ko‘rsatadi. Sozlash uchun USB-C yoki 2,4 GHz dan foydalaning.";

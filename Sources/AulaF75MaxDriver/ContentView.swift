@@ -1,8 +1,9 @@
 import AppKit
+import AulaCore
 import SwiftUI
 
 /// The app window: a translucent sidebar of pages on the left, the selected
-/// page on the right with a large title, and a floating status pill.
+/// page on the right, and contextual feedback after an operation.
 ///
 /// This is a custom two-column layout rather than `NavigationSplitView`.
 /// The system split view draws a light divider and a line under the title bar
@@ -12,6 +13,10 @@ struct ContentView: View {
     @EnvironmentObject private var model: AppViewModel
     @State private var selection: SidebarPage? = .home
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var lightingSection = LightingView.Section.effects
+    @State private var layer = KeymapLayer.base
+    @State private var keyID = "Q"
 
     private let sidebarWidth: CGFloat = 220
 
@@ -26,6 +31,7 @@ struct ContentView: View {
         .frame(minWidth: 820, minHeight: 560)
         .groupBoxStyle(CardGroupBoxStyle())
         .background { pageShortcuts }
+        .onChange(of: selection) { _, _ in model.operationResult = nil }
         .onAppear {
             model.startMonitoring()
         }
@@ -40,17 +46,19 @@ struct ContentView: View {
 
             sidebarHeader
 
-            List(selection: $selection) {
+            List(selection: Binding<SidebarPage?>(
+                get: { currentPage.sidebarItem },
+                set: { if let page = $0 { selection = page } }
+            )) {
                 Section {
                     ForEach(SidebarPage.mainPages) { page in
                         sidebarRow(page)
                     }
                 }
 
-                Section(L10n.text("Advanced")) {
-                    ForEach(SidebarPage.advancedPages) { page in
-                        sidebarRow(page)
-                    }
+                Section {
+                    sidebarRow(.settings)
+                    sidebarRow(.guide)
                 }
             }
             .listStyle(.sidebar)
@@ -65,7 +73,8 @@ struct ContentView: View {
     }
 
     private func sidebarRow(_ page: SidebarPage) -> some View {
-        Label(page.title, systemImage: page.systemImage)
+        Label(page.sidebarTitle, systemImage: page.systemImage)
+            .help("\(page.sidebarTitle)  ⌘\((SidebarPage.allCases.firstIndex(of: page) ?? 0) + 1)")
             .tag(page)
     }
 
@@ -88,23 +97,17 @@ struct ContentView: View {
     }
 
     private var sidebarFooter: some View {
-        HStack(spacing: 6) {
-            if model.isWorking {
-                ProgressView()
-                    .controlSize(.small)
-                Text(L10n.text("Working…"))
-            } else {
-                Circle()
-                    .fill(.green)
-                    .frame(width: 7, height: 7)
-                Text(L10n.text("Ready"))
+        VStack(alignment: .leading, spacing: 8) {
+            if let mode = model.reactiveMode {
+                Text(L10n.format("Reactive: %@", mode.title))
+                Button(L10n.text("Stop")) { Task { await model.stopReactiveLighting() } }
             }
-            Spacer(minLength: 0)
+            Label(model.connectionSummary, systemImage: "keyboard")
         }
         .font(.caption)
         .foregroundStyle(.secondary)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
     }
 
     /// Invisible buttons that give each page a numbered shortcut.
@@ -127,13 +130,23 @@ struct ContentView: View {
 
     private var detail: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(currentPage.title)
+            Text(currentPage.sidebarItem.sidebarTitle)
                 .font(.system(size: 26, weight: .bold))
                 .padding(.horizontal, 28)
                 .padding(.bottom, 6)
                 .frame(height: 56, alignment: .bottomLeading)
                 .accessibilityAddTraits(.isHeader)
 
+            if currentPage.sidebarItem == .guide {
+                Picker(L10n.text("Help"), selection: $selection) {
+                    ForEach(SidebarPage.helpPages) { page in
+                        Text(page.title).tag(Optional(page))
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 28)
+            }
             page(for: currentPage)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -142,13 +155,12 @@ struct ContentView: View {
         .id("\(model.selectedLanguageCode)-\(currentPage.rawValue)")
         .transition(.opacity)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: selection)
-        // The pill takes real space at the bottom (rather than floating over
-        // the page), so a page that fits never needs a scrollbar.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            StatusBar(selection: $selection)
-                .padding(.top, 6)
-                .padding(.bottom, 12)
-                .padding(.horizontal, 28)
+            if model.isWorking || model.operationResult != nil {
+                StatusBar(selection: $selection)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 6)
+            }
         }
     }
 
@@ -156,14 +168,14 @@ struct ContentView: View {
     private func page(for page: SidebarPage) -> some View {
         switch page {
         case .home: HomeView(selection: $selection)
-        case .lighting: LightingView()
+        case .lighting: LightingView(section: $lightingSection)
         case .screen: ScreenView()
         case .performance: PerformanceView()
         case .settings: SettingsView()
         case .diagnostics: DiagnosticsView()
         case .activityLog: ActivityLogView()
         case .guide: KeyboardGuideView()
-        case .keymap: KeymapView()
+        case .keymap: KeymapView(layer: $layer, keyID: $keyID)
         }
     }
 }

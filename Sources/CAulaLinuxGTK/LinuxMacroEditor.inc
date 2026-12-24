@@ -165,7 +165,7 @@ static void macro_editor_open(GtkButton *button, gpointer data) {
     editor->slot = GTK_WIDGET(button) == ui->macro_edit ? keymap_choice(ui->keymap_action, 255) - 256 : -1;
     GtkWidget *dialog = gtk_dialog_new_with_buttons(L("Keyboard Macro"), ui->window,
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, L("Cancel"), GTK_RESPONSE_CANCEL,
-        L("Save"), GTK_RESPONSE_ACCEPT, NULL);
+        L("Save and assign"), GTK_RESPONSE_ACCEPT, NULL);
     editor->dialog = dialog;
     g_object_set_data_full(G_OBJECT(dialog), "macro-editor", editor, g_free);
     gtk_window_set_default_size(GTK_WINDOW(dialog), 420, 320);
