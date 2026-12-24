@@ -19,7 +19,8 @@
 extern void aula_linux_refresh(char *buffer, int capacity);
 extern void aula_linux_query_battery(char *buffer, int capacity, int *percent);
 extern void aula_linux_sync_time(char *buffer, int capacity);
-extern void aula_linux_factory_reset(char *buffer, int capacity);
+extern guint64 aula_linux_reset_target(void);
+extern void aula_linux_factory_reset(guint64 target, char *buffer, int capacity);
 extern void aula_linux_upload_display(char *buffer, int capacity, const unsigned char *bytes, int length, int slot, void *context);
 extern void aula_linux_endpoint_counts(int *wired, int *dongle, int *keymap, int *wireless_configuration);
 extern int aula_linux_led_index(int key);
@@ -161,6 +162,8 @@ typedef struct {
     LightingState lighting_before_off;
     gboolean has_lighting_before_off;
     char *tray_lighting_error;
+    guint64 reset_target;
+    gboolean quit_after_command;
     LinuxTray *tray;
     gboolean has_applied, loading_controls, busy, closed;
     GtkWidget *home_stage, *lighting_stage, *screen_stage, *effect_flow;

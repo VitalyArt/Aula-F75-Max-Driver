@@ -67,12 +67,15 @@ public func aulaLinuxUploadDisplay(
     }
 }
 
+@_cdecl("aula_linux_reset_target")
+public func aulaLinuxResetTarget() -> UInt64 { (try? LinuxHIDBackend().resetTarget()) ?? 0 }
+
 @_cdecl("aula_linux_factory_reset")
-public func aulaLinuxFactoryReset(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int32) {
+public func aulaLinuxFactoryReset(_ expected: UInt64, _ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int32) {
     writeResult(buffer, capacity) {
         let backend = LinuxHIDBackend()
         var messages: [String] = []
-        try backend.factoryReset { message in
+        try backend.factoryReset(expected: expected) { message in
             messages.append(message)
         }
         messages.append(L10n.text("Factory reset complete."))

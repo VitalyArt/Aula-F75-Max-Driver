@@ -18,6 +18,8 @@ struct LinuxTray {
     GDBusProxy *battery_characteristic;
     GVariant *menu, *icon;
     char *watcher_owner;
+    guint recovery_timer;
+    gboolean notify_failed, received_level;
     guint watch, signals, item_id, menu_id, revision, generation;
     gboolean available, registered, battery_read_pending, battery_notifying;
     guint battery_generation;
@@ -58,7 +60,7 @@ static const char tray_xml[] =
     "</node>";
 
 static gboolean tray_available(AulaLinuxUI *ui) {
-    return ui->tray && ui->tray->available;
+    return ui->tray && (ui->tray->available || ui->tray->recovery_timer);
 }
 
 static gboolean tray_can_adjust(AulaLinuxUI *ui) {
@@ -355,12 +357,22 @@ static GVariant *tray_property(GDBusConnection *bus, const char *sender, const c
 
 static const GDBusInterfaceVTable tray_vtable = {.method_call = tray_method, .get_property = tray_property};
 
+static gboolean tray_recover_window(gpointer data) {
+    AulaLinuxUI *ui = data;
+    ui->tray->recovery_timer = 0;
+    if (!ui->closed && !ui->tray->available && !gtk_widget_get_visible(GTK_WIDGET(ui->window)))
+        gtk_window_present(ui->window);
+    return G_SOURCE_REMOVE;
+}
+
 static void tray_update_availability(AulaLinuxUI *ui, gboolean available) {
-    ui->tray->available = available;
-    if (!available && !ui->busy && !ui->reactive_cancel && !gtk_widget_get_visible(GTK_WIDGET(ui->window))) {
-        mark_window_closed(ui);
-        gtk_window_destroy(ui->window);
+    LinuxTray *tray = ui->tray;
+    if (available) {
+        g_clear_handle_id(&tray->recovery_timer, g_source_remove);
+    } else if (tray->available && !gtk_widget_get_visible(GTK_WIDGET(ui->window))) {
+        tray->recovery_timer = g_timeout_add_seconds(3, tray_recover_window, ui);
     }
+    tray->available = available;
 }
 
 typedef struct { GtkWindow *window; guint generation; } TrayRequest;
@@ -520,7 +532,9 @@ static void tray_gatt_battery_read(GObject *proxy, GAsyncResult *result, gpointe
         tray->battery_read_pending = FALSE;
         if (request->start_notify) {
             tray->battery_notifying = reply != NULL;
-        } else if (reply && g_variant_is_of_type(reply, G_VARIANT_TYPE("(ay)"))) {
+            tray->notify_failed = !reply;
+            if (!reply) tray->next_battery_read = 0;
+        } else if (!tray->received_level && reply && g_variant_is_of_type(reply, G_VARIANT_TYPE("(ay)"))) {
             g_autoptr(GVariant) level = g_variant_get_child_value(reply, 0);
             tray_store_bluetooth_level(ui, level);
         }
@@ -534,7 +548,7 @@ static void tray_gatt_battery_read(GObject *proxy, GAsyncResult *result, gpointe
 static void tray_read_bluetooth_battery(AulaLinuxUI *ui, gboolean force) {
     LinuxTray *tray = ui->tray;
     if (!tray || !ui->bluetooth_connected || !tray->battery_characteristic || tray->battery_read_pending ||
-        tray->battery_notifying || (!force && tray->bluez_battery_percent >= 0)) return;
+        tray->received_level || (!force && tray->bluez_battery_percent >= 0)) return;
     gint64 now = g_get_monotonic_time();
     if (!force && now < tray->next_battery_read) return;
     tray->next_battery_read = now + 30 * G_USEC_PER_SEC;
@@ -543,13 +557,22 @@ static void tray_read_bluetooth_battery(AulaLinuxUI *ui, gboolean force) {
     request->window = g_object_ref(ui->window);
     request->generation = tray->battery_generation;
     g_autoptr(GVariant) flags = g_dbus_proxy_get_cached_property(tray->battery_characteristic, "Flags");
+    gboolean readable = FALSE;
     if (flags) {
         GVariantIter iter;
         const char *flag;
         g_variant_iter_init(&iter, flags);
         while (g_variant_iter_next(&iter, "&s", &flag)) {
+            if (g_str_equal(flag, "read")) readable = TRUE;
             if (g_str_equal(flag, "notify") || g_str_equal(flag, "indicate")) request->start_notify = TRUE;
         }
+    }
+    if (tray->battery_notifying || (tray->notify_failed && readable)) request->start_notify = FALSE;
+    if (!request->start_notify && !readable) {
+        tray->battery_read_pending = FALSE;
+        g_object_unref(request->window);
+        g_free(request);
+        return;
     }
     if (request->start_notify) {
         g_dbus_proxy_call(tray->battery_characteristic, "StartNotify", NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START,
@@ -595,6 +618,7 @@ static void tray_update_bluetooth(AulaLinuxUI *ui) {
     if (tray->battery_characteristic != characteristic) {
         tray_stop_battery_notifications(tray);
         g_set_object(&tray->battery_characteristic, characteristic);
+        tray->notify_failed = tray->received_level = FALSE;
         tray->battery_generation++;
         tray->battery_read_pending = FALSE;
         tray->next_battery_read = 0;
@@ -634,8 +658,11 @@ static void tray_bluez_properties(GDBusObjectManagerClient *manager, GDBusObject
     if (ui->closed) return;
     if (interface == ui->tray->battery_characteristic) {
         g_autoptr(GVariant) level = g_variant_lookup_value(changed, "Value", G_VARIANT_TYPE("ay"));
-        if (level && (ui->tray->battery_notifying || ui->tray->battery_read_pending))
+        if (level && (ui->tray->battery_notifying || ui->tray->battery_read_pending)) {
             tray_store_bluetooth_level(ui, level);
+            if (ui->tray->battery_notifying && !ui->tray->battery_read_pending && ui->tray->gatt_battery_percent >= 0)
+                ui->tray->received_level = TRUE;
+        }
     }
     tray_update_bluetooth(ui);
 }
@@ -702,6 +729,7 @@ static void tray_start(AulaLinuxUI *ui) {
 
 static void tray_free(LinuxTray *tray) {
     if (!tray) return;
+    g_clear_handle_id(&tray->recovery_timer, g_source_remove);
     g_bus_unwatch_name(tray->watch);
     if (tray->signals) g_dbus_connection_signal_unsubscribe(tray->bus, tray->signals);
     if (tray->item_id) g_dbus_connection_unregister_object(tray->bus, tray->item_id);

@@ -625,6 +625,7 @@ void aula_linux_report_upload_progress(void *context, int sent, int total) {
 }
 
 typedef struct {
+    guint64 reset_target;
     int kind, level, sleep, slot, keymap_layer; gboolean game_enabled;
     LightingState lighting; GBytes *bytes; char result[8192];
     LightingState lighting_before_off;
@@ -644,7 +645,7 @@ static void command_worker(GTask *task, gpointer source, gpointer data, GCancell
             aula_linux_upload_display(out,size,bytes,(int)length,job->slot,job->window); break;
         }
         case 2: aula_linux_sync_time(out,size); break;
-        case 3: aula_linux_factory_reset(out,size); break;
+        case 3: aula_linux_factory_reset(job->reset_target,out,size); break;
         case 4: aula_linux_apply_rgb(out,size,s.mode,s.brightness,s.speed,s.direction,s.colorful,s.color); break;
         case 5: aula_linux_apply_performance(out,size,job->level,job->sleep); break;
         case 6: aula_linux_restore_command(out,size,job->level,job->sleep); break;
@@ -723,6 +724,7 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
     if(job->kind==1) gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(ui->upload_progress),success ? 1 : 0);
     refresh_status(ui); update_lighting_preview(ui); refresh_profiles(ui);
     g_application_release(G_APPLICATION(ui->app));
+    if (ui->quit_after_command) { g_application_quit(G_APPLICATION(ui->app)); return; }
     if (!ui->reactive_cancel && !tray_available(ui) && !gtk_widget_get_visible(GTK_WIDGET(ui->window))) {
         mark_window_closed(ui);
         gtk_window_destroy(ui->window);
@@ -742,6 +744,7 @@ static void start_command_with_settings(AulaLinuxUI *ui, int kind, const Command
     CommandJob *job=g_new0(CommandJob,1);
     if (tray_job) *job = *tray_job;
     else job->lighting = current_lighting(ui);
+    job->reset_target=ui->reset_target;
     job->kind=kind; job->window=ui->window;
     job->level=current_response_level(ui); job->sleep=current_sleep_time(ui);
     job->game_enabled=!ui->game_mode_enabled;
@@ -768,6 +771,7 @@ static void reset_confirmed(GObject *object, GAsyncResult *result, gpointer data
 }
 static void confirm_reset(GtkButton *button, gpointer data) {
     (void)button; AulaLinuxUI *ui=data;
+    ui->reset_target = aula_linux_reset_target();
     GtkAlertDialog *dialog=gtk_alert_dialog_new("%s",L("Factory Reset Keyboard…"));
     gtk_alert_dialog_set_detail(dialog,L("Clears uploaded screen images and resets keyboard settings changed by this app."));
     const char *buttons[]={L("Cancel"),L("Factory Reset Keyboard"),NULL};

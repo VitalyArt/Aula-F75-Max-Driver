@@ -68,6 +68,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func mainWindowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === mainWindow else { return }
         NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
+        if let model, model.isInputMonitoring { model.toggleInputMonitoring() }
         mainWindow = nil
         Task { @MainActor [weak self] in
             if self?.mainWindow == nil { NSApp.setActivationPolicy(.accessory) }
@@ -77,8 +78,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let model, model.reactiveMode != nil else { return .terminateNow }
+        guard let model, model.isWorking || model.reactiveMode != nil else { return .terminateNow }
         Task {
+            while model.isWorking { try? await Task.sleep(for: .milliseconds(100)) }
             await model.stopReactiveLighting()
             sender.reply(toApplicationShouldTerminate: true)
         }

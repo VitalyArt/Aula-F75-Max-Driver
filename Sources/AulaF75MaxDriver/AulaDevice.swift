@@ -1,5 +1,6 @@
 import AulaCore
 import Foundation
+import IOKit
 import IOKit.hid
 
 final class AulaDevice {
@@ -26,30 +27,37 @@ final class AulaDevice {
         IOHIDDeviceClose(commandDevice, IOOptionBits(kIOHIDOptionsTypeNone))
     }
 
-    static func connect() throws -> AulaDevice {
-        let devices = matchingHIDDevices()
-        guard !devices.isEmpty else {
-            throw AulaError.deviceNotFound
+    private static func registryID(_ device: IOHIDDevice) throws -> UInt64 {
+        var id: UInt64 = 0
+        guard IORegistryEntryGetRegistryEntryID(IOHIDDeviceGetService(device), &id) == KERN_SUCCESS else {
+            throw KeymapTransferError.device
         }
-
-        let command = devices.first { usagePage($0) == AulaConstants.wiredCommandUsagePage }
-            ?? devices.first { usagePage($0) == AulaConstants.wirelessCommandUsagePage }
-            ?? devices.first { maxFeatureReportSize($0) >= AulaConstants.commandLength }
-        guard let command else {
-            throw AulaError.endpointNotFound("wired command channel 0xff13")
-        }
-
-        let raw = devices.first { usagePage($0) == AulaConstants.wiredRawUsagePage }
-            ?? devices.first { usagePage($0) == AulaConstants.wirelessRawUsagePage }
-            ?? devices.first {
-                maxOutputReportSize($0) >= AulaConstants.chunkLength ||
-                maxInputReportSize($0) >= AulaConstants.ackLength
-            }
-
-        return try AulaDevice(commandDevice: command, rawDevice: raw)
+        return id
     }
 
-    static func connectForKeymap() throws -> AulaDevice {
+    static func resetTarget() throws -> UInt64 {
+        try registryID(uniqueCommand())
+    }
+
+    static func connectForReset(expected: UInt64) throws -> AulaDevice {
+        let device = try connectForKeymap()
+        guard try registryID(device.commandDevice) == expected else { throw KeymapTransferError.device }
+        return device
+    }
+
+    static func connect() throws -> AulaDevice {
+        let devices = matchingHIDDevices().filter { stringProperty($0, kIOHIDTransportKey) == "USB" }
+        let commands = devices.filter { usagePage($0) == AulaConstants.wiredCommandUsagePage }
+        guard commands.count == 1, let command = commands.first else { throw KeymapTransferError.device }
+        let location = intProperty(command, kIOHIDLocationIDKey)
+        let channels = devices.filter {
+            usagePage($0) == AulaConstants.wiredRawUsagePage && location != 0 &&
+                intProperty($0, kIOHIDLocationIDKey) == location
+        }
+        return try AulaDevice(commandDevice: command, rawDevice: channels.count == 1 ? channels.first : nil)
+    }
+
+    private static func uniqueCommand() throws -> IOHIDDevice {
         let commands = matchingHIDDevices().filter { device in
             usagePage(device) == AulaConstants.wiredCommandUsagePage
                 && usage(device) == 1
@@ -60,7 +68,11 @@ final class AulaDevice {
         guard commands.count == 1, let command = commands.first else {
             throw KeymapTransferError.device
         }
-        return try AulaDevice(commandDevice: command, rawDevice: nil)
+        return command
+    }
+
+    static func connectForKeymap() throws -> AulaDevice {
+        try AulaDevice(commandDevice: uniqueCommand(), rawDevice: nil)
     }
 
     func applyKeymap(_ transaction: KeymapTransaction) throws {

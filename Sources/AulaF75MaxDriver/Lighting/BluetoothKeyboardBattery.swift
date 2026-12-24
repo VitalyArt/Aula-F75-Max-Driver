@@ -55,6 +55,9 @@ final class BluetoothBatteryMonitor: NSObject, @preconcurrency CBCentralManagerD
     private var keyboard: CBPeripheral?
     private var level: CBCharacteristic?
     private var lastDiscovery: ContinuousClock.Instant?
+    private var subscriptionStarted: ContinuousClock.Instant?
+    private var readPending = false
+    private var receivedNotification = false
     private var lastRead: ContinuousClock.Instant?
     private var battery = BluetoothKeyboardBattery()
     var onChange: ((BluetoothKeyboardBattery) -> Void)?
@@ -124,6 +127,7 @@ final class BluetoothBatteryMonitor: NSObject, @preconcurrency CBCentralManagerD
         level = characteristic
         if characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate) {
             // The F75 Max can return a stale value on read while delivering current values as notifications.
+            subscriptionStarted = ContinuousClock().now
             peripheral.setNotifyValue(true, for: characteristic)
         } else {
             readLevel(characteristic, on: peripheral, force: true)
@@ -131,15 +135,27 @@ final class BluetoothBatteryMonitor: NSObject, @preconcurrency CBCentralManagerD
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard peripheral === keyboard, characteristic === level, error == nil,
-              let value = characteristic.value, value.count == 1, let percent = value.first, percent <= 100 else { return }
+        guard peripheral === keyboard, characteristic === level else { return }
+        let wasReading = readPending
+        readPending = false
+        guard error == nil, let value = characteristic.value, value.count == 1, let percent = value.first, percent <= 100 else { return }
+        // CoreBluetooth delivers reads and notifications through the same callback.
+        // A fallback read must not disable subsequent manual refreshes.
+        if characteristic.isNotifying && !wasReading { receivedNotification = true }
         publish(BluetoothKeyboardBattery(connected: true, percent: Int(percent)))
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
                     error: Error?) {
         guard peripheral === keyboard, characteristic === level else { return }
-        if error != nil || !characteristic.isNotifying { level = nil }
+        if error != nil || !characteristic.isNotifying {
+            receivedNotification = false
+            if characteristic.properties.contains(.read) {
+                readLevel(characteristic, on: peripheral, force: true)
+            } else {
+                level = nil
+            }
+        }
     }
 
     private func connect(_ device: CBPeripheral, using central: CBCentralManager) {
@@ -153,9 +169,11 @@ final class BluetoothBatteryMonitor: NSObject, @preconcurrency CBCentralManagerD
 
     private func readLevel(_ characteristic: CBCharacteristic, on peripheral: CBPeripheral, force: Bool) {
         let properties = characteristic.properties
-        guard properties.contains(.read), !properties.contains(.notify), !properties.contains(.indicate) else { return }
+        guard properties.contains(.read), !receivedNotification else { return }
         let now = ContinuousClock().now
-        if !force, let lastRead, lastRead.duration(to: now) < .seconds(30) { return }
+        if !force, let previous = lastRead ?? subscriptionStarted, previous.duration(to: now) < .seconds(30) { return }
+        if readPending, let lastRead, lastRead.duration(to: now) < .seconds(10) { return }
+        readPending = true
         lastRead = now
         peripheral.readValue(for: characteristic)
     }
@@ -172,6 +190,9 @@ final class BluetoothBatteryMonitor: NSObject, @preconcurrency CBCentralManagerD
         keyboard = nil
         level = nil
         lastDiscovery = nil
+        receivedNotification = false
+        readPending = false
+        subscriptionStarted = nil
         lastRead = nil
     }
 

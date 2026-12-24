@@ -220,6 +220,7 @@ static void toggle_reactive(GtkButton *button, gpointer data) {
 }
 
 static void quit_application(AulaLinuxUI *ui) {
+    if (ui->busy) { ui->quit_after_command = TRUE; return; }
     if (ui->reactive_cancel) {
         ui->quit_after_reactive = TRUE;
         g_cancellable_cancel(ui->reactive_cancel);

@@ -278,7 +278,7 @@ final class AppViewModel: ObservableObject {
 
         let monitor = HIDInputMonitor()
         monitor.onReport = { [weak self] report in
-            guard let self else { return }
+            guard let self, self.isInputMonitoring else { return }
             self.appendLog(self.formatInputReport(report))
         }
         monitor.onOpenFailure = { [weak self] label, result in
@@ -506,6 +506,9 @@ final class AppViewModel: ObservableObject {
     }
 
     func factoryReset() {
+        let target: UInt64
+        do { target = try AulaDevice.resetTarget() }
+        catch { appendLog(error.localizedDescription); return }
         let alert = NSAlert()
         alert.messageText = L10n.text("Factory reset Aula F75 Max?")
         alert.informativeText = L10n.text("This clears display slots and resets keyboard configuration blocks used by the current CLI implementation.")
@@ -524,7 +527,7 @@ final class AppViewModel: ObservableObject {
                 self.lightingBeforeOff = nil
             }
         }) {
-            let device = try AulaDevice.connect()
+            let device = try AulaDevice.connectForReset(expected: target)
             try device.factoryReset { message in
                 Task { @MainActor in
                     self.appendLog(message)

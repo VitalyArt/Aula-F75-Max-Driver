@@ -35,7 +35,8 @@ static int expected_length;
 void aula_linux_refresh(char *b,int n) { g_strlcpy(b,"Mock HID endpoints",n); }
 void aula_linux_query_battery(char *b,int n,int *percent) { *percent=80; g_strlcpy(b,"Battery: 80%.",n); }
 void aula_linux_sync_time(char *b,int n) { g_strlcpy(b,"Clock synced",n); }
-void aula_linux_factory_reset(char *b,int n) { g_strlcpy(b,"Reset",n); }
+guint64 aula_linux_reset_target(void) { return 1; }
+void aula_linux_factory_reset(guint64 target, char *b,int n) { g_strlcpy(b,"Reset",n); }
 void aula_linux_upload_display(char *b,int n,const unsigned char *bytes,int length,int slot,void *context) {
     assert(slot==1); assert(length==expected_length); assert(!memcmp(bytes,expected_upload,length));
     aula_linux_report_upload_progress(context,1,2); g_usleep(20000); aula_linux_report_upload_progress(context,2,2);
@@ -396,7 +397,15 @@ int main(int argc,char **argv) {
     for(int i=0;ui->reactive_cancel && i<300;i++) pump(10);
     assert(!ui->reactive_cancel && !ui->closed && !gtk_widget_get_visible(GTK_WIDGET(window)));
     tray_activate_item(ui,TRAY_OPEN);
-    ui->tray->available=FALSE;
+    gtk_widget_set_visible(GTK_WIDGET(window), FALSE);
+    tray_update_availability(ui, FALSE);
+    assert(tray_available(ui) && !ui->closed);
+    tray_update_availability(ui, TRUE);
+    assert(!ui->tray->recovery_timer);
+    tray_update_availability(ui, FALSE);
+    g_source_remove(ui->tray->recovery_timer);
+    tray_recover_window(ui);
+    assert(gtk_widget_get_visible(GTK_WIDGET(window)) && !ui->closed);
 
     for(int i=2;i>=0;i--) assert(aula_profiles(4,i,NULL,v,name,sizeof(name))==i);
     assert(aula_profiles(0,-1,NULL,v,name,sizeof(name))==0);
