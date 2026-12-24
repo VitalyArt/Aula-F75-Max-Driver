@@ -325,6 +325,16 @@
 "Connect one AULA F75 Max by USB-C or through its 2.4G receiver." = "Conecte um teclado AULA F75 Max por USB-C ou pelo receptor de 2,4 GHz.";
 "The %@ layer on the keyboard is unverified. Your local profile is saved. Reconnect the keyboard and apply it again." = "A camada %@ no teclado não foi verificada. O perfil local está salvo. Reconecte o teclado e aplique o perfil novamente.";
 
+"Overview" = "Visão geral";
+"Keys" = "Teclas";
+"Response & Sleep" = "Resposta e suspensão";
+"Help" = "Ajuda";
+"Apply profile now" = "Aplicar perfil agora";
+"Local profiles" = "Perfis locais";
+"Save and assign" = "Salvar e atribuir";
+"Last sent" = "Último envio";
+"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "Bluetooth só indica a bateria. Use USB-C ou mude para 2,4 GHz para configurar o teclado.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Guia do teclado";
 "guide.intro" = "Segure Fn e pressione a tecla indicada.";
@@ -369,13 +379,3 @@
 "guide.reset_note" = "Restaura os padrões de fábrica do teclado. Suas configurações personalizadas serão perdidas.";
 "guide.reset" = "Restaurar configurações do teclado";
 "guide.manual" = "Abrir manual do F75 Max";
-
-"Overview" = "Visão geral";
-"Keys" = "Teclas";
-"Response & Sleep" = "Resposta e suspensão";
-"Help" = "Ajuda";
-"Apply profile now" = "Aplicar perfil agora";
-"Local profiles" = "Perfis locais";
-"Save and assign" = "Salvar e atribuir";
-"Last sent" = "Último envio";
-"Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "Bluetooth só indica a bateria. Use USB-C ou mude para 2,4 GHz para configurar o teclado.";
