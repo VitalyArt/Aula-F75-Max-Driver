@@ -212,6 +212,16 @@ final class WirelessAulaDevice {
         }
     }
 
+    func restorePerKeyLighting(brightness: Int) throws {
+        try validateRawOutput()
+        let input = WirelessReportInput(device: rawDevice)
+        input.start()
+        defer { input.close() }
+        let report = AulaWirelessReports.perKeyModeReport(brightness: brightness)
+        try AulaWirelessReports.writeConfirmed([report], operation: "per-key brightness",
+                                               send: sendRawReport, waitFor: input.waitFor)
+    }
+
     func applyPerKeyColors(_ colors: [Int: UInt32], brightness: Int) throws {
         try validateRawOutput()
         let input = WirelessReportInput(device: rawDevice)
@@ -479,6 +489,7 @@ final class WirelessAulaDevice {
 
     private static func matchingDongleDevices() -> [IOHIDDevice] {
         matchingDevices(vendorID: AulaConstants.dongleVendorID, productID: AulaConstants.dongleProductID)
+            .filter { stringProperty($0, kIOHIDTransportKey) == "USB" }
     }
 
     private static func matchingWiredDevices() -> [IOHIDDevice] {

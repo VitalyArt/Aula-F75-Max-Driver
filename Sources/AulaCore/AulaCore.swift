@@ -210,9 +210,13 @@ public enum AulaWirelessReports {
         return report
     }
 
+    public static func perKeyModeReport(brightness: Int) -> [UInt8] {
+        rgbLEDReport(mode: 0x80, brightness: min(max(brightness, 1), 5),
+                     speed: 0, direction: 0, colorful: 0, color: 0)
+    }
+
     public static func perKeyReports(colors: [Int: UInt32], brightness: Int) -> [[UInt8]] {
-        let mode = rgbLEDReport(mode: 0x80, brightness: min(max(brightness, 1), 5),
-                                speed: 0, direction: 0, colorful: 0, color: 0)
+        let mode = perKeyModeReport(brightness: brightness)
         return [mode] + tableReports(command: 0x14, bytes: F75MaxLighting.persistentTable(colors: colors))
     }
 

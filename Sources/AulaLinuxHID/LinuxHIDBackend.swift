@@ -11,16 +11,17 @@ public final class LinuxHIDBackend {
     }
 
     public func scanEndpoints() -> [HIDEndpointInfo] {
-        scan(vendorID: AulaConstants.wiredVendorID, productID: AulaConstants.wiredProductID) +
-            scan(vendorID: AulaConstants.dongleVendorID, productID: AulaConstants.dongleProductID)
+        scanWiredEndpoints() + scanDongleEndpoints()
     }
 
     public func scanWiredEndpoints() -> [HIDEndpointInfo] {
         scan(vendorID: AulaConstants.wiredVendorID, productID: AulaConstants.wiredProductID)
+            .filter { $0.transport == "USB" }
     }
 
     public func scanDongleEndpoints() -> [HIDEndpointInfo] {
         scan(vendorID: AulaConstants.dongleVendorID, productID: AulaConstants.dongleProductID)
+            .filter { $0.transport == "USB" }
     }
 
     public static func isKeymapEndpoint(_ endpoint: HIDEndpointInfo) -> Bool {
@@ -257,10 +258,15 @@ public final class LinuxHIDBackend {
             throw AulaError.invalidSlot
         }
 
-        let commandDevice = try openWiredCommand()
+        let command = try wiredCommand()
+        let parent = try usbDevice(command)
+        let channels = scanWiredEndpoints().filter {
+            $0.usagePage == AulaConstants.wiredRawUsagePage && (try? usbDevice($0)) == parent
+        }
+        guard channels.count == 1, let raw = channels.first else { throw AulaError.endpointNotFound("one unchanged AULA F75 Max on USB-C") }
+        let commandDevice = try open(path: command.id, label: "wired command")
         defer { hid_close(commandDevice) }
-
-        let rawDevice = try openWiredRaw()
+        let rawDevice = try open(path: raw.id, label: "wired display")
         defer { hid_close(rawDevice) }
 
         let chunkCount = stream.count / AulaConstants.chunkLength
@@ -288,10 +294,11 @@ public final class LinuxHIDBackend {
         try commandExchange(commandDevice, AulaWiredPackets.packet(0x04, 0x02))
     }
 
-    public func factoryReset(progress: (String) -> Void) throws {
+    public func factoryReset(expected: UInt64, progress: (String) -> Void) throws {
         let device = try openWiredCommand()
         defer { hid_close(device) }
 
+        guard expected != 0, try resetTarget() == expected else { throw AulaError.endpointNotFound("one unchanged AULA F75 Max on USB-C") }
         progress("Clearing display memory")
         try commandExchange(device, AulaWiredPackets.packet(0x04, 0x19))
         var clearSlots = AulaWiredPackets.packet(0x04, 0x15)
@@ -372,13 +379,28 @@ public final class LinuxHIDBackend {
     }
 
     public func applyRGB(mode: Int, brightness: Int, speed: Int, direction: Int, colorful: Bool, color: Int) throws {
+        let brightness = min(max(brightness, 1), 5)
         let wired = scanWiredEndpoints().filter(Self.isKeymapEndpoint)
+        if mode == 0x80 {
+            if wired.count == 1, let endpoint = wired.first {
+                let device = try open(path: endpoint.id, label: "wired configuration")
+                defer { hid_close(device) }
+                try restoreLighting(device, LightingSettings(mode: mode, brightness: brightness, speed: 0,
+                    direction: 0, colorful: false, red: 0, green: 0, blue: 0))
+            } else {
+                let device = try openWirelessConfiguration()
+                defer { hid_close(device) }
+                let report = AulaWirelessReports.perKeyModeReport(brightness: brightness)
+                try writeWirelessConfiguration(device, reports: [report], operation: "per-key brightness")
+            }
+            return
+        }
         if wired.count == 1, let endpoint = wired.first {
             let device = try open(path: endpoint.id, label: "wired configuration")
             defer { hid_close(device) }
             let color = min(max(color, 0), 0xffffff)
             try restoreLighting(device, LightingSettings(
-                mode: min(max(mode, 0), 31), brightness: min(max(brightness, 1), 5),
+                mode: min(max(mode, 0), 31), brightness: brightness,
                 speed: min(max(speed, 1), 5), direction: min(max(direction, 0), 3), colorful: colorful,
                 red: (color >> 16) & 0xff, green: (color >> 8) & 0xff, blue: color & 0xff
             ))
@@ -394,7 +416,7 @@ public final class LinuxHIDBackend {
             device,
             AulaWirelessReports.rgbLEDReport(
                 mode: min(max(mode, 0), 31),
-                brightness: min(max(brightness, 1), 5),
+                brightness: brightness,
                 speed: min(max(speed, 1), 5),
                 direction: min(max(direction, 0), 3),
                 colorful: colorful ? 1 : 0,
@@ -475,24 +497,38 @@ public final class LinuxHIDBackend {
         }
     }
 
-    private func openWiredCommand() throws -> OpaquePointer {
-        let endpoints = scanWiredEndpoints()
-        let endpoint = endpoints.first { $0.usagePage == AulaConstants.wiredCommandUsagePage }
-            ?? endpoints.first { $0.maxFeatureReportSize >= AulaConstants.commandLength }
-        guard let endpoint else {
-            throw AulaError.endpointNotFound("wired command channel 0xff13")
-        }
-        return try open(path: endpoint.id, label: "wired command")
+    private func wiredCommand() throws -> HIDEndpointInfo {
+        let commands = scanWiredEndpoints().filter(Self.isKeymapEndpoint)
+        guard commands.count == 1, let command = commands.first else { throw AulaError.endpointNotFound("one unchanged AULA F75 Max on USB-C") }
+        return command
     }
 
-    private func openWiredRaw() throws -> OpaquePointer {
-        let endpoints = scanWiredEndpoints()
-        let endpoint = endpoints.first { $0.usagePage == AulaConstants.wiredRawUsagePage }
-            ?? endpoints.first { $0.maxOutputReportSize >= AulaConstants.chunkLength }
-        guard let endpoint else {
-            throw AulaError.endpointNotFound("wired display channel 0xff68")
+    // hidraw -> HID device -> USB interface -> physical USB device.
+    private func usbDevice(_ endpoint: HIDEndpointInfo) throws -> URL {
+        let name = URL(fileURLWithPath: endpoint.id).lastPathComponent
+        var url = URL(fileURLWithPath: "/sys/class/hidraw/\(name)/device").resolvingSymlinksInPath()
+        while url.path.hasPrefix("/sys/") {
+            if FileManager.default.fileExists(atPath: url.appendingPathComponent("idVendor").path) { return url }
+            url.deleteLastPathComponent()
         }
-        return try open(path: endpoint.id, label: "wired display")
+        throw AulaError.endpointNotFound("one unchanged AULA F75 Max on USB-C")
+    }
+
+    private func identity(_ command: HIDEndpointInfo) throws -> UInt64 {
+        let path = try usbDevice(command).path
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        guard let inode = attributes[.systemFileNumber] as? NSNumber else { throw AulaError.endpointNotFound("one unchanged AULA F75 Max on USB-C") }
+        let address = try String(contentsOfFile: path + "/devnum", encoding: .utf8)
+        guard let number = UInt8(address.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw AulaError.endpointNotFound("USB address")
+        }
+        return (inode.uint64Value << 8) | UInt64(number)
+    }
+
+    public func resetTarget() throws -> UInt64 { try identity(wiredCommand()) }
+
+    private func openWiredCommand() throws -> OpaquePointer {
+        try open(path: wiredCommand().id, label: "wired command")
     }
 
     private func openDongleRaw() throws -> OpaquePointer {
@@ -588,32 +624,34 @@ public final class LinuxHIDBackend {
         return count > 0
     }
 
+    static func checkWrite(_ written: Int32, size: Int, operation: String) throws {
+        guard written == size else { throw AulaError.hidFailed(operation, written) }
+    }
+
     private func sendOutputReport(_ device: OpaquePointer, _ bytes: [UInt8], operation: String) throws {
         let direct = writeOutput(device, bytes)
         if direct >= 0 {
+            try Self.checkWrite(direct, size: bytes.count, operation: operation)
             return
         }
 
         var prefixed = [UInt8](repeating: 0, count: bytes.count + 1)
         prefixed.replaceSubrange(1..<prefixed.count, with: bytes)
         let prefixedResult = writeOutput(device, prefixed)
-        guard prefixedResult >= 0 else {
-            throw AulaError.hidFailed(operation, Int32(prefixedResult))
-        }
+        try Self.checkWrite(prefixedResult, size: prefixed.count, operation: operation)
     }
 
     private func sendFeatureReport(_ device: OpaquePointer, _ bytes: [UInt8], operation: String) throws {
         let direct = writeFeature(device, bytes)
         if direct >= 0 {
+            try Self.checkWrite(direct, size: bytes.count, operation: operation)
             return
         }
 
         var prefixed = [UInt8](repeating: 0, count: bytes.count + 1)
         prefixed.replaceSubrange(1..<prefixed.count, with: bytes)
         let prefixedResult = writeFeature(device, prefixed)
-        guard prefixedResult >= 0 else {
-            throw AulaError.hidFailed(operation, Int32(prefixedResult))
-        }
+        try Self.checkWrite(prefixedResult, size: prefixed.count, operation: operation)
     }
 
     private func writeOutput(_ device: OpaquePointer, _ bytes: [UInt8]) -> Int32 {

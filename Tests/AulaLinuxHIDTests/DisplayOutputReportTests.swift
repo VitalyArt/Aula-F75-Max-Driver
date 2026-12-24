@@ -3,6 +3,15 @@ import AulaCore
 import XCTest
 
 final class DisplayOutputReportTests: XCTestCase {
+    func testShortWrites() {
+        for size in [32, 33, 64, 65] {
+            for count in [-1, 0, size - 1] {
+                XCTAssertThrowsError(try LinuxHIDBackend.checkWrite(Int32(count), size: size, operation: "test"))
+            }
+            XCTAssertNoThrow(try LinuxHIDBackend.checkWrite(Int32(size), size: size, operation: "test"))
+        }
+    }
+
     func testDisplayReportsPreserveHeaderAndPixelsAfterRemovingReportID() {
         // Exercise both a nonzero GIF frame count and zero/nonzero pixel bytes
         // at subsequent block boundaries.

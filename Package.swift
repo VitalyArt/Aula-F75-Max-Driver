@@ -28,6 +28,7 @@ targets.append(
         linkerSettings: [
             .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
             .linkedFramework("AppKit"),
+            .linkedFramework("CoreBluetooth"),
             .linkedFramework("CoreGraphics"),
             .linkedFramework("ImageIO"),
             .linkedFramework("IOKit"),

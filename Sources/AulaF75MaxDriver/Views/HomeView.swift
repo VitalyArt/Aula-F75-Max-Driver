@@ -34,17 +34,22 @@ struct HomeView: View {
                             connectedText: L10n.text("USB cable connected"),
                             disconnectedText: L10n.text("USB cable not connected")
                         )
-                        ConnectionRow(
-                            isConnected: model.isDonglePresent,
-                            connectedText: L10n.text("2.4G receiver connected"),
-                            disconnectedText: L10n.text("2.4G receiver not connected")
-                        )
+                        if model.bluetoothBattery.connected {
+                            ConnectionRow(isConnected: true, connectedText: L10n.text("Bluetooth connected"),
+                                          disconnectedText: L10n.text("Not connected"))
+                        } else {
+                            ConnectionRow(
+                                isConnected: model.isDonglePresent,
+                                connectedText: L10n.text("2.4G receiver connected"),
+                                disconnectedText: L10n.text("2.4G receiver not connected")
+                            )
+                        }
                     }
 
                     Spacer(minLength: 12)
 
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(model.batteryPercent.map { "\($0)%" } ?? "--")
+                        Text(model.displayedBatteryPercent.map { "\($0)%" } ?? "--")
                             .font(.system(size: 34, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(model.batteryStatusColor)
@@ -54,7 +59,7 @@ struct HomeView: View {
                             Label(L10n.text("Refresh battery"), systemImage: "arrow.clockwise")
                         }
                         .controlSize(.small)
-                        .disabled(model.isWorking || !model.isDonglePresent)
+                        .disabled(model.isWorking || (!model.isDonglePresent && !model.bluetoothBattery.connected))
                     }
                 }
             }

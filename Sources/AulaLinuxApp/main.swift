@@ -22,11 +22,15 @@ public func aulaLinuxRefresh(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity:
 }
 
 @_cdecl("aula_linux_query_battery")
-public func aulaLinuxQueryBattery(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int32) {
+public func aulaLinuxQueryBattery(
+    _ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int32, _ percent: UnsafeMutablePointer<Int32>?
+) {
+    percent?.pointee = -1
     writeResult(buffer, capacity) {
         let backend = LinuxHIDBackend()
-        if let percent = try backend.queryBattery() {
-            return L10n.format("Battery: %d%%.", percent)
+        if let reading = try backend.queryBattery() {
+            percent?.pointee = Int32(reading)
+            return L10n.format("Battery: %d%%.", reading)
         }
         return L10n.text("Battery query sent, but no percentage report was received.")
     }
@@ -63,12 +67,15 @@ public func aulaLinuxUploadDisplay(
     }
 }
 
+@_cdecl("aula_linux_reset_target")
+public func aulaLinuxResetTarget() -> UInt64 { (try? LinuxHIDBackend().resetTarget()) ?? 0 }
+
 @_cdecl("aula_linux_factory_reset")
-public func aulaLinuxFactoryReset(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int32) {
+public func aulaLinuxFactoryReset(_ expected: UInt64, _ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int32) {
     writeResult(buffer, capacity) {
         let backend = LinuxHIDBackend()
         var messages: [String] = []
-        try backend.factoryReset { message in
+        try backend.factoryReset(expected: expected) { message in
             messages.append(message)
         }
         messages.append(L10n.text("Factory reset complete."))
@@ -84,7 +91,7 @@ public func aulaLinuxEndpointCounts(
     let backend = LinuxHIDBackend()
     let endpoints = backend.scanEndpoints()
     wired?.pointee = Int32(endpoints.filter { $0.vendorID == AulaConstants.wiredVendorID && $0.productID == AulaConstants.wiredProductID }.count)
-    dongle?.pointee = Int32(endpoints.filter { $0.vendorID == AulaConstants.dongleVendorID && $0.productID == AulaConstants.dongleProductID }.count)
+    dongle?.pointee = Int32(endpoints.filter(LinuxHIDBackend.isWirelessConfigurationEndpoint).count)
     keymap?.pointee = Int32(endpoints.filter(LinuxHIDBackend.isKeymapEndpoint).count)
     wirelessConfiguration?.pointee = Int32(endpoints.filter(LinuxHIDBackend.isWirelessConfigurationEndpoint).count)
 }

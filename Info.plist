@@ -27,6 +27,8 @@
   <string>14.0</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>System audio drives the keyboard’s music lighting. Audio is not saved.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Aula reads the battery level of your connected F75 Max keyboard.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>

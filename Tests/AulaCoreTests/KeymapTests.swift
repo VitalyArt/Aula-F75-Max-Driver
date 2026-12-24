@@ -3,6 +3,15 @@ import XCTest
 @testable import AulaCore
 
 final class KeymapTests: XCTestCase {
+    func testBluetoothProductRecognizesPairingSlots() {
+        for name in ["AULA F75 Max", "AULA F75 Max-1", "AULA F75 Max-2", "AULA F75Max-3"] {
+            XCTAssertTrue(F75MaxKeymap.matchesBluetoothProduct(name))
+        }
+        for name in ["AULA F75", "AULA F75 Max-4", "AULA F75 Max Pro"] {
+            XCTAssertFalse(F75MaxKeymap.matchesBluetoothProduct(name))
+        }
+    }
+
     func testBaseLayerMatchesVendorRecordFormat() throws {
         let transaction = try F75MaxKeymap.transaction(
             for: .base,
