@@ -10,8 +10,7 @@ struct TrayMenu: View {
         Button(L10n.text("Open Aula")) { openMainWindow(openWindow) }
         Divider()
         if model.isWiredControlPresent { Text("USB-C") }
-        if model.isDonglePresent { Text(batteryLabel("2.4G", model.batteryPercent)) }
-        if model.bluetoothBattery.connected { Text(batteryLabel("Bluetooth", model.bluetoothBattery.percent)) }
+        if let battery = model.displayedBatteryLabel { Text(battery) }
         if !model.isWiredControlPresent && !model.isDonglePresent && !model.bluetoothBattery.connected {
             Text(L10n.text("Not connected"))
         }
@@ -52,9 +51,5 @@ struct TrayMenu: View {
         }
         Divider()
         Button(L10n.text("Quit")) { NSApp.terminate(nil) }
-    }
-
-    private func batteryLabel(_ connection: String, _ percent: Int?) -> String {
-        L10n.format("%@: %@", connection, percent.map { "\($0)%" } ?? L10n.text("No battery data"))
     }
 }

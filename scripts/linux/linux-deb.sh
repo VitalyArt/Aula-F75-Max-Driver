@@ -44,7 +44,12 @@ mkdir -p \
 
 printf '%s\n' "${AULA_RELEASE_VERSION:-$(python3 scripts/release/build-version.py)}" > "${install_dir}/version.txt"
 install -m 0755 "$binary" "${install_dir}/${LINUX_PRODUCT}"
-cp -R ".build/${CONFIGURATION}/${RELEASE_BASE_NAME}_AulaLinuxApp.resources" "${install_dir}/"
+# SwiftPM's native and Swift Build backends use different bundle extensions.
+resources=".build/${CONFIGURATION}/${RELEASE_BASE_NAME}_AulaLinuxApp.resources"
+if [ ! -d "$resources" ]; then
+    resources=".build/${CONFIGURATION}/${RELEASE_BASE_NAME}_AulaLinuxApp.bundle"
+fi
+cp -R "$resources" "${install_dir}/"
 
 # Bundle the Swift runtime that the Linux executable loads at startup.
 # The binary depends on more than libswift* (for example libBlocksRuntime

@@ -157,6 +157,19 @@ final class AppViewModel: ObservableObject {
         bluetoothBattery.connected ? bluetoothBattery.percent : batteryPercent
     }
 
+    var displayedBatteryText: String {
+        displayedBatteryPercent.map { "\($0)%" } ?? "--"
+    }
+
+    var displayedBatteryConnection: String? {
+        if bluetoothBattery.connected { return "Bluetooth" }
+        return isDonglePresent ? "2.4G" : nil
+    }
+
+    var displayedBatteryLabel: String? {
+        displayedBatteryConnection.map { L10n.format("%@: %@", $0, displayedBatteryText) }
+    }
+
     var selectedLanguageName: String {
         if selectedLanguageCode == "system" {
             return L10n.text("System default")

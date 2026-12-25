@@ -49,7 +49,7 @@ struct HomeView: View {
                     Spacer(minLength: 12)
 
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(model.displayedBatteryPercent.map { "\($0)%" } ?? "--")
+                        Text(model.displayedBatteryText)
                             .font(.system(size: 34, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(model.batteryStatusColor)

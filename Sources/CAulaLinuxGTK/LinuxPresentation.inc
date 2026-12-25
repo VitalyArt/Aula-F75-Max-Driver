@@ -714,13 +714,8 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
         ui->game_mode_enabled=job->game_enabled;
         gtk_button_set_label(GTK_BUTTON(ui->game_mode_button),L(ui->game_mode_enabled ? "Disable Game Mode" : "Enable Game Mode"));
     }
-    if(job->kind==8) {
-        int percent = success && job->battery_percent >= 0 && job->battery_percent <= 100 ? job->battery_percent : -1;
-        if (!ui->bluetooth_connected) {
-            ui->battery_percent=percent;
-            ui->last_battery_query_usec=g_get_monotonic_time();
-        }
-    }
+    if (job->kind == 8)
+        receive_receiver_battery(ui, success ? job->battery_percent : -1);
     if(job->kind==9) {
         char status[512];
         if (success) g_strlcpy(status, job->result, sizeof(status));

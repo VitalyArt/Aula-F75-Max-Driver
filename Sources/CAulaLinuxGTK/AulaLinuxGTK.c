@@ -515,6 +515,8 @@ static void tray_refresh(AulaLinuxUI *ui);
 static void apply_quick_profile(AulaLinuxUI *ui, int index);
 static void tray_read_bluetooth_battery(AulaLinuxUI *ui, gboolean force);
 
+#include "LinuxBattery.inc"
+
 static void append_log(AulaLinuxUI *ui, const char *message) {
 
     GtkTextIter end;
@@ -568,9 +570,8 @@ static void update_status_widgets(AulaLinuxUI *ui) {
     gtk_widget_set_sensitive(ui->home_profiles, !ui->busy && !ui->reactive_cancel);
     gtk_label_set_text(GTK_LABEL(ui->battery_detail), ui->bluetooth_connected ? L("Read over Bluetooth.") :
         receiver ? L("Query over the 2.4G dongle.") : L("No battery data"));
-    int percent = ui->bluetooth_connected ? ui->bluetooth_battery_percent : ui->battery_percent;
-    g_snprintf(value, sizeof(value), "%d%%", percent);
-    gtk_label_set_text(GTK_LABEL(ui->battery_value), percent >= 0 ? value : L("Unknown"));
+    format_battery_value(value, sizeof(value), displayed_battery(ui));
+    gtk_label_set_text(GTK_LABEL(ui->battery_value), value);
 
     gtk_widget_set_sensitive(ui->sync_button, ui->wired_count > 0 && !ui->busy);
     gtk_widget_set_sensitive(ui->factory_reset_button, ui->wired_count > 0 && !ui->busy);
@@ -622,7 +623,6 @@ static gboolean refresh_status(AulaLinuxUI *ui) {
     if (changed && previous_dongle > 0 && dongle == 0) {
         ui->battery_percent = -1;
         publish_receiver_battery(ui, -1);
-        gtk_label_set_text(GTK_LABEL(ui->battery_value), L("Unknown"));
     }
 
     update_status_widgets(ui);
@@ -638,17 +638,6 @@ static void refresh_endpoints(AulaLinuxUI *ui, gboolean log_result) {
         append_log(ui, buffer[0] == '\0' ? L("Rescan finished.") : buffer);
     }
     refresh_status(ui);
-}
-
-static gboolean query_battery(AulaLinuxUI *ui, gboolean log_result) {
-    (void)log_result;
-    if (ui->bluetooth_connected) {
-        tray_read_bluetooth_battery(ui, TRUE);
-        return TRUE;
-    }
-    if (ui->busy || ui->reactive_cancel || !receiver_connected(ui)) return FALSE;
-    start_command(ui, 8);
-    return TRUE;
 }
 
 static gboolean poll_devices(gpointer user_data) {

@@ -4,6 +4,18 @@
 #include "../../Sources/CAulaLinuxGTK/AulaLinuxGTK.c"
 #include <assert.h>
 
+static void assert_battery_display(AulaLinuxUI *ui, int id, const char *expected) {
+    assert(!strcmp(gtk_label_get_text(GTK_LABEL(ui->battery_value)), expected));
+    g_autoptr(GVariant) item = tray_find_item(ui->tray->menu, id);
+    assert(item);
+    g_autoptr(GVariant) properties = g_variant_get_child_value(item, 1);
+    const char *label = NULL;
+    assert(g_variant_lookup(properties, "label", "&s", &label));
+    const char *connection = id == TRAY_RECEIVER ? "2.4G" : "Bluetooth";
+    g_autofree char *expected_label = g_strdup_printf("%s: %s", connection, expected);
+    assert(!strcmp(label, expected_label));
+}
+
 static int mock_install_result=-2;
 void aula_updates_install_finished(int success) { mock_install_result=success; }
 void aula_updates_command(int action) { (void)action; }
@@ -31,10 +43,15 @@ static int mock_wired, mock_dongle, mock_wireless_configuration, sent_rgb;
 static int mock_keymap, written_keymap_layer = -1;
 static gboolean fail_keymap;
 static gboolean fail_rgb;
+static int mock_battery_percent = 80, battery_queries;
 static const unsigned char *expected_upload;
 static int expected_length;
 void aula_linux_refresh(char *b,int n) { g_strlcpy(b,"Mock HID endpoints",n); }
-void aula_linux_query_battery(char *b,int n,int *percent) { *percent=80; g_strlcpy(b,"Battery: 80%.",n); }
+void aula_linux_query_battery(char *b,int n,int *percent) {
+    battery_queries++;
+    *percent = mock_battery_percent;
+    g_snprintf(b, n, "Battery: %d%%.", *percent);
+}
 void aula_linux_sync_time(char *b,int n) { g_strlcpy(b,"Clock synced",n); }
 guint64 aula_linux_reset_target(void) { return 1; }
 void aula_linux_factory_reset(guint64 target, char *b,int n) { g_strlcpy(b,"Reset",n); }
@@ -88,6 +105,136 @@ static void wait_command(AulaLinuxUI *ui) {
     while(ui->busy && g_get_monotonic_time()<deadline) pump(10);
     assert(!ui->busy);
 }
+typedef struct {
+    char *label;
+    guint updates;
+    gboolean saw_disabled, saw_enabled_reset;
+    gboolean completed;
+    GVariant *reply;
+} TrayBatteryClient;
+
+static void tray_client_reply(GObject *source, GAsyncResult *result, gpointer data) {
+    TrayBatteryClient *client = data;
+    g_autoptr(GError) error = NULL;
+    client->reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
+    assert(!error && client->reply);
+    client->completed = TRUE;
+}
+
+static void tray_client_properties(GDBusConnection *bus, const char *sender, const char *path,
+                                   const char *interface, const char *signal, GVariant *parameters, gpointer data) {
+    (void)bus; (void)sender; (void)path; (void)interface; (void)signal;
+    TrayBatteryClient *client = data;
+    assert(g_variant_is_of_type(parameters, G_VARIANT_TYPE("(a(ia{sv})a(ias))")));
+    g_autoptr(GVariant) updates = g_variant_get_child_value(parameters, 0);
+    for (gsize index = 0; index < g_variant_n_children(updates); index++) {
+        g_autoptr(GVariant) item = g_variant_get_child_value(updates, index);
+        int id;
+        g_variant_get_child(item, 0, "i", &id);
+        g_autoptr(GVariant) properties = g_variant_get_child_value(item, 1);
+        gboolean enabled;
+        if (id == TRAY_BRIGHTNESS && g_variant_lookup(properties, "enabled", "b", &enabled) && !enabled)
+            client->saw_disabled = TRUE;
+        const char *label = NULL;
+        if (id == TRAY_RECEIVER && g_variant_lookup(properties, "label", "&s", &label)) {
+            g_free(client->label);
+            client->label = g_strdup(label);
+            client->updates++;
+        }
+    }
+    g_autoptr(GVariant) removed = g_variant_get_child_value(parameters, 1);
+    for (gsize index = 0; index < g_variant_n_children(removed); index++) {
+        g_autoptr(GVariant) item = g_variant_get_child_value(removed, index);
+        int id;
+        g_variant_get_child(item, 0, "i", &id);
+        g_autoptr(GVariant) names = g_variant_get_child_value(item, 1);
+        if (id != TRAY_BRIGHTNESS) continue;
+        GVariantIter iter;
+        const char *name;
+        g_variant_iter_init(&iter, names);
+        while (g_variant_iter_next(&iter, "&s", &name))
+            if (!strcmp(name, "enabled")) client->saw_enabled_reset = TRUE;
+    }
+}
+
+static void test_battery_tray_updates(AulaLinuxUI *ui) {
+    // A real panel caches GetLayout and updates labels from ItemsPropertiesUpdated.
+    // Use a private session bus (provided by linux-ui-test.sh), never the user's panel.
+    assert(!ui->tray->bus && !ui->tray->menu_id);
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GDBusConnection) server = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, &error);
+    assert(server && !error);
+    g_autoptr(GDBusConnection) remote = g_dbus_connection_new_for_address_sync(
+        g_getenv("DBUS_SESSION_BUS_ADDRESS"),
+        G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION,
+        NULL, NULL, &error);
+    assert(remote && !error);
+    g_set_object(&ui->tray->bus, server);
+    g_autoptr(GDBusNodeInfo) node = g_dbus_node_info_new_for_xml(tray_xml, &error);
+    assert(node && !error);
+    ui->tray->menu_id = g_dbus_connection_register_object(server, TRAY_MENU_PATH, node->interfaces[1],
+                                                         &tray_vtable, ui, NULL, &error);
+    assert(ui->tray->menu_id && !error);
+    mock_dongle = mock_wireless_configuration = 1;
+    refresh_status(ui);
+    assert_battery_display(ui, TRAY_RECEIVER, "Unknown");
+
+    TrayBatteryClient client = {0};
+    const char *destination = g_dbus_connection_get_unique_name(server);
+    guint subscription = g_dbus_connection_signal_subscribe(remote, destination, TRAY_MENU_INTERFACE,
+        "ItemsPropertiesUpdated", TRAY_MENU_PATH, NULL, G_DBUS_SIGNAL_FLAGS_NONE, tray_client_properties, &client, NULL);
+    const char *properties[] = {"label", NULL};
+    g_dbus_connection_call(remote, destination, TRAY_MENU_PATH, TRAY_MENU_INTERFACE, "GetLayout",
+        g_variant_new("(ii^as)", 0, -1, properties), G_VARIANT_TYPE("(u(ia{sv}av))"),
+        G_DBUS_CALL_FLAGS_NONE, 2000, NULL, tray_client_reply, &client);
+    gint64 deadline = g_get_monotonic_time() + 3 * G_USEC_PER_SEC;
+    while (!client.completed && g_get_monotonic_time() < deadline) pump(10);
+    assert(client.completed);
+    g_autoptr(GVariant) layout = g_variant_get_child_value(client.reply, 1);
+    g_autoptr(GVariant) battery = tray_find_item(layout, TRAY_RECEIVER);
+    assert(battery);
+    g_autoptr(GVariant) battery_properties = g_variant_get_child_value(battery, 1);
+    assert(g_variant_lookup(battery_properties, "label", "s", &client.label));
+    assert(!strcmp(client.label, "2.4G: Unknown"));
+
+    int queries_before = battery_queries;
+    assert(query_battery(ui, TRUE));
+    wait_command(ui);
+    assert(battery_queries == queries_before + 1);
+    assert_battery_display(ui, TRAY_RECEIVER, "80%");
+    deadline = g_get_monotonic_time() + 2 * G_USEC_PER_SEC;
+    while (!client.updates && g_get_monotonic_time() < deadline) pump(10);
+    assert(client.updates == 1 && !strcmp(client.label, "2.4G: 80%"));
+    assert(client.saw_disabled && client.saw_enabled_reset);
+    tray_refresh(ui);
+    pump(50);
+    assert(client.updates == 1);
+    // Subsequent responses use the same request/result path, including no reading.
+    const int readings[] = {42, 0, -1};
+    const char *values[] = {"42%", "0%", "Unknown"};
+    for (guint index = 0; index < G_N_ELEMENTS(readings); index++) {
+        mock_battery_percent = readings[index];
+        assert(query_battery(ui, FALSE));
+        wait_command(ui);
+        assert_battery_display(ui, TRAY_RECEIVER, values[index]);
+        deadline = g_get_monotonic_time() + 2 * G_USEC_PER_SEC;
+        while (client.updates < index + 2 && g_get_monotonic_time() < deadline) pump(10);
+        g_autofree char *expected = g_strdup_printf("2.4G: %s", values[index]);
+        assert(client.updates == index + 2 && !strcmp(client.label, expected));
+        assert(battery_queries == queries_before + (int)index + 2);
+    }
+    mock_battery_percent = 80;
+
+    g_dbus_connection_signal_unsubscribe(remote, subscription);
+    g_dbus_connection_unregister_object(server, ui->tray->menu_id);
+    ui->tray->menu_id = 0;
+    g_clear_object(&ui->tray->bus);
+    g_variant_unref(client.reply);
+    g_free(client.label);
+    mock_dongle = mock_wireless_configuration = 0;
+    refresh_status(ui);
+}
+
 static void wait_preview(AulaLinuxUI *ui) {
     gint64 deadline=g_get_monotonic_time()+5*G_USEC_PER_SEC;
     while(!ui->display_bytes && g_get_monotonic_time()<deadline) pump(10);
@@ -138,6 +285,7 @@ int main(int argc,char **argv) {
     activate(app,NULL); GtkWindow *window=gtk_application_get_active_window(app); assert(window);
     AulaLinuxUI *ui=g_object_get_data(G_OBJECT(window),"aula-ui");
     pump(150); assert(preview_key_count==80); assert(ui->profile_count==3);
+    test_battery_tray_updates(ui);
     GtkWidget *screen_note=g_object_get_data(G_OBJECT(ui->wired_detail),"requirement-note");
     GtkWidget *effects_note=g_object_get_data(G_OBJECT(ui->dongle_detail),"effects-note");
     GtkWidget *lighting_notes[]={effects_note,ui->per_key_note,ui->reactive_note};
@@ -237,6 +385,15 @@ int main(int argc,char **argv) {
     assert(query_battery(ui, TRUE));
     wait_command(ui);
     assert(ui->battery_percent == 80 && ui->battery_socket == -1);
+    assert_battery_display(ui, TRAY_RECEIVER, "80%");
+    ui->battery_percent = 42;
+    update_status_widgets(ui);
+    assert_battery_display(ui, TRAY_RECEIVER, "42%");
+    ui->battery_percent = -1;
+    update_status_widgets(ui);
+    assert_battery_display(ui, TRAY_RECEIVER, "Unknown");
+    ui->battery_percent = 80;
+    update_status_widgets(ui);
     assert(gtk_widget_get_visible(effects_note));
     assert(!gtk_widget_get_sensitive(ui->apply_rgb_button));
     assert(gtk_widget_get_visible(ui->per_key_note));
@@ -258,7 +415,7 @@ int main(int argc,char **argv) {
     assert(!gtk_widget_get_sensitive(ui->game_mode_button));
     assert(!gtk_widget_get_sensitive(ui->keymap_apply));
     assert(!gtk_widget_get_sensitive(ui->reactive_toggle));
-    assert(!strcmp(gtk_label_get_text(GTK_LABEL(ui->battery_value)),"73%"));
+    assert_battery_display(ui, TRAY_BLUETOOTH, "73%");
     assert(!tray_find_item(ui->tray->menu,TRAY_RECEIVER));
     start_command(ui,4);
     start_command(ui,5);
