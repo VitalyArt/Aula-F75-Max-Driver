@@ -6,9 +6,25 @@ if ! command -v swiftc >/dev/null 2>&1; then
 fi
 # An isolated config and mocked HID keep this check independent of real devices.
 test_dir="$(mktemp -d /tmp/aula-ui-test.XXXXXX)"
+cc -Wall -Wextra -Werror Tests/LinuxPresentation/BatteryServiceTests.c -o "$test_dir/battery-test"
+"$test_dir/battery-test"
 export AULA_TEST_OUTPUT="$test_dir"
 export XDG_CONFIG_HOME="$test_dir/config"
-export GSETTINGS_BACKEND=memory GDK_BACKEND=x11 GSK_RENDERER=cairo
+export GSETTINGS_BACKEND=memory GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none
+# No service directories: tests must not activate desktop portals or user services.
+cat > "$test_dir/session.conf" <<'XML'
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir=/tmp</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+XML
 mkdir -p "$test_dir/config"
 swiftc -emit-library -emit-module -module-name AulaCore Sources/AulaCore/*.swift -o "$test_dir/libAulaCore.so" -emit-module-path "$test_dir/AulaCore.swiftmodule"
 read -r -a gtk_cflags <<< "$(pkg-config --cflags gtk4 libpulse)"
@@ -29,5 +45,5 @@ for color, delay in [(0, 10), (1, 20)]:
     data += b'\x02\x02' + bytes([0x44 if color == 0 else 0x4c, 0x01]) + b'\x00'
 open(sys.argv[1], 'wb').write(data + b'\x3b')
 PY
-xvfb-run -a -s '-screen 0 1200x900x24' "$test_dir/ui-test" "$test_dir/still.bmp" "$test_dir/animated.gif"
+dbus-run-session --config-file="$test_dir/session.conf" -- xvfb-run -a -s '-screen 0 1200x900x24' "$test_dir/ui-test" "$test_dir/still.bmp" "$test_dir/animated.gif"
 printf 'Screenshots and test artifacts: %s\n' "$test_dir"

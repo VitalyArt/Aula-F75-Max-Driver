@@ -55,6 +55,7 @@ static const char tray_xml[] =
     "<method name='AboutToShow'><arg type='i' direction='in'/><arg type='b' direction='out'/></method>"
     "<method name='AboutToShowGroup'><arg type='ai' direction='in'/>"
     "<arg type='ai' direction='out'/><arg type='ai' direction='out'/></method>"
+    "<signal name='ItemsPropertiesUpdated'><arg type='a(ia{sv})'/><arg type='a(ias)'/></signal>"
     "<signal name='LayoutUpdated'><arg type='u'/><arg type='i'/></signal>"
     "</interface>"
     "</node>";
@@ -92,11 +93,72 @@ static GVariant *tray_menu_item(int id, const char *label, gboolean enabled, int
         children ? g_variant_builder_end(children) : g_variant_new_array(G_VARIANT_TYPE_VARIANT, NULL, 0));
 }
 
-static void tray_battery_row(GVariantBuilder *rows, int id, const char *connection, int percent) {
-    char value[16], label[128];
-    g_snprintf(value, sizeof(value), "%d%%", percent);
-    format_localized(label, sizeof(label), "%@: %@", connection, percent >= 0 ? value : L("No battery data"));
+static void tray_battery_row(GVariantBuilder *rows, int id, DisplayedBattery battery) {
+    char value[64], label[128];
+    format_battery_value(value, sizeof(value), battery);
+    format_localized(label, sizeof(label), "%@: %@", battery.connection, value);
     g_variant_builder_add(rows, "v", tray_menu_item(id, label, FALSE, -1, NULL));
+}
+
+static GVariant *tray_find_item(GVariant *item, int id) {
+    int current = 0;
+    g_variant_get_child(item, 0, "i", &current);
+    if (id == current) return g_variant_ref(item);
+    g_autoptr(GVariant) children = g_variant_get_child_value(item, 2);
+    for (gsize index = 0; index < g_variant_n_children(children); index++) {
+        g_autoptr(GVariant) box = g_variant_get_child_value(children, index);
+        g_autoptr(GVariant) child = g_variant_get_variant(box);
+        GVariant *found = tray_find_item(child, id);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+// Panels cache item properties independently of the menu layout. Notify them
+// explicitly when labels, sensitivity or toggle states change on existing IDs.
+static void tray_collect_property_updates(GVariant *old_menu, GVariant *item,
+                                         GVariantBuilder *updated, GVariantBuilder *removed) {
+    int id;
+    g_variant_get_child(item, 0, "i", &id);
+    g_autoptr(GVariant) old_item = tray_find_item(old_menu, id);
+    if (old_item) {
+        g_autoptr(GVariant) old_properties = g_variant_get_child_value(old_item, 1);
+        g_autoptr(GVariant) properties = g_variant_get_child_value(item, 1);
+        GVariantBuilder changes = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE_VARDICT);
+        GVariantBuilder missing = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE_STRING_ARRAY);
+        gboolean has_changes = FALSE, has_missing = FALSE;
+        GVariantIter iter;
+        const char *name;
+        GVariant *value;
+        g_variant_iter_init(&iter, properties);
+        while (g_variant_iter_next(&iter, "{&sv}", &name, &value)) {
+            g_autoptr(GVariant) old_value = g_variant_lookup_value(old_properties, name, NULL);
+            if (!old_value || !g_variant_equal(value, old_value)) {
+                g_variant_builder_add(&changes, "{sv}", name, value);
+                has_changes = TRUE;
+            }
+            g_variant_unref(value);
+        }
+        g_variant_iter_init(&iter, old_properties);
+        while (g_variant_iter_next(&iter, "{&sv}", &name, &value)) {
+            g_autoptr(GVariant) current = g_variant_lookup_value(properties, name, NULL);
+            if (!current) {
+                g_variant_builder_add(&missing, "s", name);
+                has_missing = TRUE;
+            }
+            g_variant_unref(value);
+        }
+        if (has_changes) g_variant_builder_add(updated, "(ia{sv})", id, &changes);
+        else g_variant_builder_clear(&changes);
+        if (has_missing) g_variant_builder_add(removed, "(ias)", id, &missing);
+        else g_variant_builder_clear(&missing);
+    }
+    g_autoptr(GVariant) children = g_variant_get_child_value(item, 2);
+    for (gsize index = 0; index < g_variant_n_children(children); index++) {
+        g_autoptr(GVariant) box = g_variant_get_child_value(children, index);
+        g_autoptr(GVariant) child = g_variant_get_variant(box);
+        tray_collect_property_updates(old_menu, child, updated, removed);
+    }
 }
 
 static void tray_refresh(AulaLinuxUI *ui) {
@@ -106,8 +168,9 @@ static void tray_refresh(AulaLinuxUI *ui) {
     GVariantBuilder rows = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE("av"));
     g_variant_builder_add(&rows, "v", tray_menu_item(TRAY_OPEN, L("Open Aula"), TRUE, -1, NULL));
     if (ui->wired_count) g_variant_builder_add(&rows, "v", tray_menu_item(TRAY_USB, "USB-C", FALSE, -1, NULL));
-    if (receiver_connected(ui)) tray_battery_row(&rows, TRAY_RECEIVER, "2.4G", ui->battery_percent);
-    if (ui->bluetooth_connected) tray_battery_row(&rows, TRAY_BLUETOOTH, "Bluetooth", ui->bluetooth_battery_percent);
+    DisplayedBattery battery = displayed_battery(ui);
+    if (battery.connection)
+        tray_battery_row(&rows, ui->bluetooth_connected ? TRAY_BLUETOOTH : TRAY_RECEIVER, battery);
     if (!ui->wired_count && !receiver_connected(ui) && !ui->bluetooth_connected)
         g_variant_builder_add(&rows, "v", tray_menu_item(TRAY_DISCONNECTED, L("Not connected"), FALSE, -1, NULL));
     g_variant_builder_add(&rows, "v", tray_menu_item(TRAY_SEPARATOR, NULL, TRUE, -1, NULL));
@@ -149,9 +212,20 @@ static void tray_refresh(AulaLinuxUI *ui) {
 
     g_autoptr(GVariant) menu = g_variant_ref_sink(tray_menu_item(0, NULL, TRUE, -1, &rows));
     if (tray->menu && g_variant_equal(tray->menu, menu)) return;
-    g_clear_pointer(&tray->menu, g_variant_unref);
+    g_autoptr(GVariant) old_menu = g_steal_pointer(&tray->menu);
     tray->menu = g_variant_ref(menu);
     tray->revision++;
+    if (tray->menu_id && old_menu) {
+        GVariantBuilder updated = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE("a(ia{sv})"));
+        GVariantBuilder removed = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE("a(ias)"));
+        tray_collect_property_updates(old_menu, menu, &updated, &removed);
+        g_autoptr(GVariant) changes = g_variant_ref_sink(g_variant_new("(a(ia{sv})a(ias))", &updated, &removed));
+        g_autoptr(GVariant) updates = g_variant_get_child_value(changes, 0);
+        g_autoptr(GVariant) removals = g_variant_get_child_value(changes, 1);
+        if (g_variant_n_children(updates) || g_variant_n_children(removals))
+            g_dbus_connection_emit_signal(tray->bus, NULL, TRAY_MENU_PATH, TRAY_MENU_INTERFACE,
+                                          "ItemsPropertiesUpdated", changes, NULL);
+    }
     if (tray->menu_id)
         g_dbus_connection_emit_signal(tray->bus, NULL, TRAY_MENU_PATH, TRAY_MENU_INTERFACE,
                                       "LayoutUpdated", g_variant_new("(ui)", tray->revision, 0), NULL);
@@ -198,20 +272,6 @@ static void tray_activate_item(AulaLinuxUI *ui, int id) {
 
 static void apply_quick_profile(AulaLinuxUI *ui, int index) {
     tray_activate_item(ui, TRAY_PROFILE + index);
-}
-
-static GVariant *tray_find_item(GVariant *item, int id) {
-    int current = 0;
-    g_variant_get_child(item, 0, "i", &current);
-    if (id == current) return g_variant_ref(item);
-    g_autoptr(GVariant) children = g_variant_get_child_value(item, 2);
-    for (gsize index = 0; index < g_variant_n_children(children); index++) {
-        g_autoptr(GVariant) box = g_variant_get_child_value(children, index);
-        g_autoptr(GVariant) child = g_variant_get_variant(box);
-        GVariant *found = tray_find_item(child, id);
-        if (found) return found;
-    }
-    return NULL;
 }
 
 static GVariant *tray_menu_properties(GVariant *item, GVariant *names) {
@@ -631,6 +691,7 @@ static void tray_update_bluetooth(AulaLinuxUI *ui) {
     if (ui->bluetooth_connected != connected_now) {
         ui->bluetooth_connected = connected_now;
         ui->battery_percent = -1;
+        publish_receiver_battery(ui, -1);
         ui->last_battery_query_usec = 0;
         if (connected_now && ui->reactive_cancel && ui->reactive_wireless) {
             ui->reactive_pending_command = 0;

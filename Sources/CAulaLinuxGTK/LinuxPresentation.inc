@@ -714,13 +714,8 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
         ui->game_mode_enabled=job->game_enabled;
         gtk_button_set_label(GTK_BUTTON(ui->game_mode_button),L(ui->game_mode_enabled ? "Disable Game Mode" : "Enable Game Mode"));
     }
-    if(job->kind==8) {
-        int percent = success && job->battery_percent >= 0 && job->battery_percent <= 100 ? job->battery_percent : -1;
-        if (!ui->bluetooth_connected) {
-            ui->battery_percent=percent;
-            ui->last_battery_query_usec=g_get_monotonic_time();
-        }
-    }
+    if (job->kind == 8)
+        receive_receiver_battery(ui, success ? job->battery_percent : -1);
     if(job->kind==9) {
         char status[512];
         if (success) g_strlcpy(status, job->result, sizeof(status));
@@ -739,7 +734,9 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
     for(int i=0;i<7;i++) if(ui->controls[i]) gtk_widget_set_sensitive(ui->controls[i],TRUE);
     gtk_widget_set_sensitive(ui->language_combo,!ui->reactive_cancel);
     if(job->kind==1) gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(ui->upload_progress),success ? 1 : 0);
-    refresh_status(ui); update_lighting_preview(ui); refresh_profiles(ui);
+    refresh_status(ui);
+    if (job->kind == 8) publish_receiver_battery(ui, ui->battery_percent);
+    update_lighting_preview(ui); refresh_profiles(ui);
     g_application_release(G_APPLICATION(ui->app));
     if (ui->quit_after_command) { g_application_quit(G_APPLICATION(ui->app)); return; }
     if (!ui->reactive_cancel && !tray_available(ui) && !gtk_widget_get_visible(GTK_WIDGET(ui->window))) {

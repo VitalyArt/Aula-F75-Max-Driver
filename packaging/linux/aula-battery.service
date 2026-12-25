@@ -1,0 +1,21 @@
+[Unit]
+Description=Show AULA keyboard battery in Linux power settings
+Requires=aula-battery.socket
+PartOf=aula-battery.socket
+
+[Service]
+ExecStart=/usr/libexec/aula-battery
+OpenFile=/dev/uhid
+DynamicUser=yes
+PrivateDevices=yes
+DeviceAllow=/dev/uhid rw
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes

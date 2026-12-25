@@ -2,6 +2,14 @@
 set -e
 
 if [ "${1:-}" = configure ]; then
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null &&
+       [ "$(systemctl --version | awk 'NR==1 {print $2}')" -ge 253 ]; then
+        modprobe uhid 2>/dev/null || true
+        systemctl daemon-reload || true
+        if [ -c /dev/uhid ]; then
+            systemctl enable --now aula-battery.socket || true
+        fi
+    fi
     fnmode=/sys/module/hid_apple/parameters/fnmode
     if [ -e "$fnmode" ]; then
         if ! (printf '%s\n' 2 > "$fnmode"); then

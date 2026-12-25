@@ -44,7 +44,12 @@ mkdir -p \
 
 printf '%s\n' "${AULA_RELEASE_VERSION:-$(python3 scripts/release/build-version.py)}" > "${install_dir}/version.txt"
 install -m 0755 "$binary" "${install_dir}/${LINUX_PRODUCT}"
-cp -R ".build/${CONFIGURATION}/${RELEASE_BASE_NAME}_AulaLinuxApp.resources" "${install_dir}/"
+# SwiftPM's native and Swift Build backends use different bundle extensions.
+resources=".build/${CONFIGURATION}/${RELEASE_BASE_NAME}_AulaLinuxApp.resources"
+if [ ! -d "$resources" ]; then
+    resources=".build/${CONFIGURATION}/${RELEASE_BASE_NAME}_AulaLinuxApp.bundle"
+fi
+cp -R "$resources" "${install_dir}/"
 
 # Bundle the Swift runtime that the Linux executable loads at startup.
 # The binary depends on more than libswift* (for example libBlocksRuntime
@@ -68,6 +73,12 @@ install -m 0644 "packaging/linux/aula-f75-max-driver.metainfo.xml" "$appstream_m
 install -m 0644 "packaging/linux/60-aula-f75-max.rules" "${root}/etc/udev/rules.d/"
 install -m 0644 "packaging/linux/vitalyart.aula-f75-max-driver.gschema.xml" "${root}/usr/share/glib-2.0/schemas/"
 install -m 0644 "LICENSE" "${root}/usr/share/doc/${LINUX_PACKAGE_NAME}/copyright"
+
+mkdir -p "${root}/usr/libexec" "${root}/usr/lib/systemd/system" "${root}/usr/lib/modules-load.d"
+"${CC:-cc}" -O2 -Wall -Wextra tools/linux/aula-battery.c -o "${root}/usr/libexec/aula-battery" -l:libsystemd.so.0
+install -m 0644 packaging/linux/aula-battery.{socket,service} "${root}/usr/lib/systemd/system/"
+install -m 0644 packaging/linux/aula-battery.conf "${root}/usr/lib/modules-load.d/"
+install -m 0755 packaging/linux/deb-prerm "${root}/DEBIAN/prerm"
 
 installed_size="$(du -sk "$root" | awk '{ print $1 }')"
 build_date="$(date -u +%F)"
