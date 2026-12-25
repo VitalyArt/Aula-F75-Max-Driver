@@ -10,14 +10,11 @@ Configure your Epomaker x Aula F75 Max keyboard on macOS, Linux, and Android.
 
 ## What you can do
 
-- Customize RGB lighting, assign colors to individual keys, preview effects, and save profiles.
-- Crop a photo to the display or upload an animated GIF.
-- Sync the keyboard clock with your device's local time.
-- Remap keys and assign recorded macros in the base and Fn layers of the standard ANSI F75 Max over USB-C.
-- Run music- or CPU-reactive lighting on macOS and Linux.
-- Check battery level and adjust performance, sleep, and Game Mode settings.
-- Get low-battery notifications on macOS and Linux.
-- See the keyboard’s battery level in the macOS Batteries widget when using the 2.4 GHz USB receiver while the driver is running. This uses private IOKit APIs and may be unavailable on some macOS versions.
+- Preview RGB effects, color individual keys, and save lighting profiles.
+- Record macros and remap keys on the base and Fn layers of the standard ANSI F75 Max over USB-C or 2.4 GHz.
+- Crop a photo, upload an animated GIF, or sync the keyboard clock.
+- Check the battery and adjust performance, sleep, and Game Mode settings.
+- On macOS and Linux, sync lighting with music or CPU load, switch profiles from the menu bar or tray, and get low-battery alerts.
 - Open **Keyboard guide** for offline Fn shortcuts, pairing, and Windows/Mac function-key reference.
 
 ## Download and install
@@ -36,6 +33,8 @@ Open the [download page](https://github.com/VitalyArt/Aula-F75-Max-Driver/releas
 2. Open the app from Applications.
 3. If macOS blocks it, dismiss the warning, open **System Settings → Privacy & Security**, and click **Open Anyway** for the app. Confirm to open it.
 
+With Aula running and the 2.4 GHz receiver connected, look for the keyboard in the **Batteries** widget. This feature uses private IOKit APIs and may be unavailable on some macOS versions.
+
 ### Linux
 
 Download the DEB matching your computer's architecture. Open a terminal in its download folder and run the following, keeping only the Aula DEB you want to install in that folder:
@@ -47,9 +46,14 @@ sudo apt install ./AulaF75MaxDriver-v*_*.deb
 
 Unplug and reconnect the keyboard and receiver after installation, then open **Aula F75 Max Driver** from your applications menu. Run the app normally, without `sudo`.
 
-With the 2.4 GHz USB receiver, the app shares the keyboard battery level with UPower while running, including in the tray. Open your desktop’s power menu to look for **AULA F75 Max**. The reading refreshes every five minutes or when you check the battery in Aula. Switching to Bluetooth, unplugging the receiver, quitting the app, or losing the reading removes the entry.
+With Aula running and the 2.4 GHz receiver connected, look for **AULA F75 Max** in your desktop’s power menu. Aula updates UPower every five minutes or when you check the battery in the app.
 
-The DEB includes an optional helper for systemd 253 or newer with logind, UHID and HID battery support. It accepts percentages from the active local user on seat0. The app does not need access to `/dev/uhid`. Desktop support varies. If the system indicator is unavailable, you can still check the battery in Aula.
+<details>
+<summary>Linux battery indicator requirements</summary>
+
+The DEB includes an optional helper for systemd 253 or newer with logind, UHID and HID battery support. It accepts percentages from the active local user on seat0. Aula does not need access to `/dev/uhid`. If your desktop lacks support, check the battery in Aula.
+
+</details>
 
 The DEB also fixes F1–F12 being treated as media keys by setting `hid_apple fnmode=2` immediately when the module is loaded and saving it in `/etc/modprobe.d/aula-f75-max.conf` for future boots. Installation and upgrades refresh initramfs when `update-initramfs` is available. This system-wide setting affects all keyboards handled by `hid_apple`.
 
@@ -69,13 +73,13 @@ Choose the connection for the task you want to perform:
 | --- | --- | --- |
 | USB data cable | Wired / USB | Upload images and GIFs, sync the clock, remap keys, write macros, change RGB lighting, apply per-key RGB, run desktop reactive lighting, factory reset |
 | 2.4G USB receiver | 2.4G wireless | Read battery level, change RGB lighting, apply per-key RGB, run desktop CPU Load lighting, remap keys and write macros, and configure performance, sleep, and Game Mode |
-| Bluetooth | Bluetooth wireless | Show the battery level in the desktop tray when the operating system reports it |
+| Bluetooth | Bluetooth wireless | Battery level only, in Aula and the tray on macOS and Linux when the OS reports it |
 
 On Android, connect either accessory through OTG and grant USB access. Open **Home** to check the connection status.
 
 - **Overview:** check connections and battery, then use **Apply profile now** to send a saved lighting profile immediately. In **Lighting → Effects**, selecting a local profile only changes the preview. Use **Apply to Keyboard** to send it. Quick actions preserve a pending edit in the editor.
 - **Desktop tray:** open Aula, check the battery, change brightness, switch saved lighting profiles, stop Reactive, or quit. On macOS the icon appears in the menu bar and the Dock icon follows the window. On Linux the icon appears on desktops with a StatusNotifier tray. Closing the window with a tray available keeps Aula and any running Reactive effect active.
-- **Lighting:** choose a built-in effect or open **Per Key** to assign colors to selected keys. On macOS and Linux, **Reactive** runs while the app is open. In **Music**, preview any of the six effects on the virtual keyboard with a silent demo. Connect over USB-C to run the selected effect with system audio. **CPU Load** supports USB-C and the 2.4G receiver. Over 2.4G, it sends at most one new color per second. Linux music lighting uses the default audio output through PulseAudio or PipeWire with its PulseAudio service.
+- **Lighting:** choose a built-in effect or open **Per Key** to assign colors to selected keys. On macOS and Linux, **Reactive** runs while the app is open. In **Music**, preview any of the six effects on the virtual keyboard with a silent demo. Connect over USB-C to run the selected effect with system audio. Music requires macOS 14.2 or later on Mac. **CPU Load** supports USB-C and the 2.4G receiver. Over 2.4G, it sends at most one new color per second. Linux music lighting uses the default audio output through PulseAudio or PipeWire with its PulseAudio service.
 - **Screen:** choose a photo or GIF, crop the photo or select how the file fits the display, and upload it over USB. On desktop you can preview the animation; Android previews the first GIF frame.
 - **Clock:** connect the keyboard by USB and use the clock sync action.
 - **Keys:** open **Keys** in the desktop sidebar or the **Keys** tab on Android. Select a layer and a key, then choose an action. **Apply Layer** writes the whole selected layer from the local profile over USB-C or 2.4G and may replace assignments made in other apps.

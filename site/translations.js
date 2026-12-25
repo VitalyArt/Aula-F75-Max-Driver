@@ -86,6 +86,9 @@ window.aulaTranslations = {
     "cpuTitle": "CPU load lighting",
     "cpuFeature": "On macOS and Linux, the keyboard color follows CPU load, from green at 20% through yellow at 55% to red at 90%. Works over USB-C or the 2.4 GHz receiver.",
     "eitherConnection": "Built-in RGB effects, per-key colors, key mapping and macros work with either connection.",
+    "desktopControls": "On macOS and Linux, check the battery, adjust brightness, or switch profiles from the menu bar or system tray.",
+    "macBattery": "Bluetooth only shows battery level when available. With Aula running and the 2.4 GHz receiver connected, the Batteries widget may also show the keyboard.",
+    "linuxBattery": "Bluetooth only shows battery level when available. With Aula running and the 2.4 GHz receiver connected, supported desktops also show the battery in the power menu.",
     "macReactiveGuide": "Open Lighting → Reactive for Music or CPU Load. Music requires macOS 14.2 or later and a USB-C connection to the keyboard. CPU Load works with either connection. Keep the app open while an effect is running.",
     "linuxReactiveGuide": "Open Lighting → Reactive for Music or CPU Load. Music uses your default audio output through PulseAudio or PipeWire’s PulseAudio service and sends the effect over USB-C. CPU Load works with either connection. Keep the app open while an effect is running."
   },
@@ -176,6 +179,9 @@ window.aulaTranslations = {
     "cpuTitle": "Подсветка по нагрузке CPU",
     "cpuFeature": "На macOS и Linux цвет следует за нагрузкой процессора. Он меняется от зелёного при 20% через жёлтый при 55% до красного при 90%. Доступно по USB-C и через приёмник 2,4 ГГц.",
     "eitherConnection": "Встроенные RGB-эффекты, цвета отдельных клавиш, переназначение и макросы доступны через оба подключения.",
+    "desktopControls": "На macOS и Linux можно проверить заряд, изменить яркость и переключить профиль прямо из строки меню или трея.",
+    "macBattery": "По Bluetooth доступен только уровень заряда, если его передаёт система. Пока Aula работает с приёмником 2,4 ГГц, заряд также может отображаться в виджете «Элементы питания».",
+    "linuxBattery": "По Bluetooth доступен только уровень заряда, если его передаёт система. Пока Aula работает с приёмником 2,4 ГГц, в некоторых окружениях рабочего стола заряд виден и в меню питания.",
     "macReactiveGuide": "Откройте «Подсветка → Реактивная» и выберите музыку или нагрузку CPU. Для цветомузыки нужны macOS 14.2 или новее и подключение клавиатуры по USB-C. Подсветка по нагрузке CPU работает через оба подключения. Оставьте приложение открытым, пока эффект работает.",
     "linuxReactiveGuide": "Откройте «Подсветка → Реактивная» и выберите музыку или нагрузку CPU. Цветомузыка использует основной аудиовыход через PulseAudio или службу PulseAudio в PipeWire и передаёт эффект по USB-C. Подсветка по нагрузке CPU работает через оба подключения. Оставьте приложение открытым, пока эффект работает."
   },
@@ -266,6 +272,9 @@ window.aulaTranslations = {
     "cpuTitle": "Iluminación según la carga de CPU",
     "cpuFeature": "En macOS y Linux, el color sigue la carga de CPU. Pasa del verde al 20 % al amarillo al 55 % y al rojo al 90 %. Funciona por USB-C y con el receptor de 2,4 GHz.",
     "eitherConnection": "Los efectos RGB integrados, los colores por tecla, la reasignación y las macros funcionan con ambas conexiones.",
+    "desktopControls": "En macOS y Linux, consulta la batería, ajusta el brillo o cambia de perfil desde la barra de menús o la bandeja del sistema.",
+    "macBattery": "Por Bluetooth solo puedes consultar la batería si está disponible. Con Aula en ejecución y el receptor de 2,4 GHz conectado, el teclado también puede aparecer en el widget Baterías.",
+    "linuxBattery": "Por Bluetooth solo puedes consultar la batería si está disponible. Con Aula en ejecución y el receptor de 2,4 GHz conectado, los escritorios compatibles también muestran la batería en el menú de energía.",
     "macReactiveGuide": "Abre Iluminación → Reactiva y elige Música o Carga de CPU. La música requiere macOS 14.2 o posterior y una conexión USB-C. La carga de CPU funciona con ambas conexiones. Mantén la aplicación abierta mientras se ejecuta el efecto.",
     "linuxReactiveGuide": "Abre Iluminación → Reactiva y elige Música o Carga de CPU. La música usa la salida de audio predeterminada mediante PulseAudio o el servicio PulseAudio de PipeWire y envía el efecto por USB-C. La carga de CPU funciona con ambas conexiones. Mantén la aplicación abierta mientras se ejecuta el efecto."
   },
@@ -356,6 +365,9 @@ window.aulaTranslations = {
     "cpuTitle": "CPU yuklamasiga mos yoritish",
     "cpuFeature": "macOS va Linux’da rang protsessor yuklamasiga qarab o‘zgaradi: 20% da yashil, 55% da sariq va 90% da qizil. USB-C va 2,4 GHz qabul qilgichi bilan ishlaydi.",
     "eitherConnection": "Ichki RGB effektlari, tugma ranglari, tugmalarni qayta tayinlash va makroslar ikkala ulanishda ham ishlaydi.",
+    "desktopControls": "macOS va Linux’da menyu satri yoki tizim treyida quvvatni tekshiring, yorqinlikni sozlang yoki profilni almashtiring.",
+    "macBattery": "Bluetooth orqali faqat tizim ko‘rsatgan quvvat darajasini ko‘rish mumkin. Aula ishlab turganda va 2,4 GHz qabul qilgich ulanganda klaviatura Batareyalar vidjetida ham ko‘rinishi mumkin.",
+    "linuxBattery": "Bluetooth orqali faqat tizim ko‘rsatgan quvvat darajasini ko‘rish mumkin. Aula ishlab turganda va 2,4 GHz qabul qilgich ulanganda ayrim ish stollarida quvvat darajasi quvvat menyusida ham ko‘rinadi.",
     "macReactiveGuide": "Yoritish → Reaktiv bo‘limida musiqa yoki CPU yuklamasini tanlang. Musiqa uchun macOS 14.2 yoki yangiroq versiya hamda USB-C ulanishi kerak. CPU yuklamasi ikkala ulanishda ham ishlaydi. Effekt ishlayotganda ilovani ochiq qoldiring.",
     "linuxReactiveGuide": "Yoritish → Reaktiv bo‘limida musiqa yoki CPU yuklamasini tanlang. Musiqa PulseAudio yoki PipeWire’ning PulseAudio xizmati orqali standart audio chiqishidan foydalanadi va effektni USB-C orqali yuboradi. CPU yuklamasi ikkala ulanishda ham ishlaydi. Effekt ishlayotganda ilovani ochiq qoldiring."
   },
@@ -446,6 +458,9 @@ window.aulaTranslations = {
     "cpuTitle": "Процессор жүктемесіне сай жарық",
     "cpuFeature": "macOS пен Linux жүйелерінде түс процессор жүктемесіне қарай өзгереді: 20%-да жасыл, 55%-да сары және 90%-да қызыл. USB-C және 2,4 ГГц қабылдағышымен жұмыс істейді.",
     "eitherConnection": "Кіріктірілген RGB әсерлері, перне түстері, қайта тағайындау және макростар екі қосылымда да жұмыс істейді.",
+    "desktopControls": "macOS пен Linux жүйелерінде мәзір жолағынан немесе жүйелік науадан зарядты тексеріңіз, жарықтықты реттеңіз немесе профильді ауыстырыңыз.",
+    "macBattery": "Bluetooth арқылы жүйе хабарлаған заряд деңгейін ғана көруге болады. Aula жұмыс істеп, 2,4 ГГц қабылдағышы қосулы болса, пернетақта «Батареялар» виджетінде де көрінуі мүмкін.",
+    "linuxBattery": "Bluetooth арқылы жүйе хабарлаған заряд деңгейін ғана көруге болады. Aula жұмыс істеп, 2,4 ГГц қабылдағышы қосулы болса, кейбір жұмыс үстелі орталарында заряд қуат мәзірінде де көрінеді.",
     "macReactiveGuide": "Жарық → Реактивті бөлімінен музыка немесе процессор жүктемесін таңдаңыз. Музыкаға macOS 14.2 не жаңарақ нұсқасы және USB-C қосылымы қажет. Процессор жүктемесі екі қосылымда да жұмыс істейді. Әсер қосулы кезде қолданбаны ашық ұстаңыз.",
     "linuxReactiveGuide": "Жарық → Реактивті бөлімінен музыка немесе процессор жүктемесін таңдаңыз. Музыка PulseAudio немесе PipeWire-дің PulseAudio қызметі арқылы әдепкі дыбыс шығысын пайдаланып, әсерді USB-C арқылы жібереді. Процессор жүктемесі екі қосылымда да жұмыс істейді. Әсер қосулы кезде қолданбаны ашық ұстаңыз."
   },
@@ -536,6 +551,9 @@ window.aulaTranslations = {
     "cpuTitle": "Iluminação pela carga da CPU",
     "cpuFeature": "No macOS e no Linux, a cor acompanha a carga da CPU, passando de verde a 20% para amarelo a 55% e vermelho a 90%. Funciona via USB-C e pelo receptor de 2,4 GHz.",
     "eitherConnection": "Efeitos RGB integrados, cores por tecla, remapeamento e macros funcionam com as duas conexões.",
+    "desktopControls": "No macOS e no Linux, confira a bateria, ajuste o brilho ou troque de perfil pela barra de menus ou pela bandeja do sistema.",
+    "macBattery": "Por Bluetooth, só é possível consultar a carga da bateria quando disponível. Com o Aula em execução e o receptor de 2,4 GHz conectado, o teclado também pode aparecer no widget Baterias.",
+    "linuxBattery": "Por Bluetooth, só é possível consultar a carga da bateria quando disponível. Com o Aula em execução e o receptor de 2,4 GHz conectado, ambientes compatíveis também mostram a bateria no menu de energia.",
     "macReactiveGuide": "Abra Iluminação → Reativa e escolha Música ou Carga da CPU. A música requer macOS 14.2 ou posterior e conexão USB-C. A carga da CPU funciona com as duas conexões. Mantenha o app aberto durante o efeito.",
     "linuxReactiveGuide": "Abra Iluminação → Reativa e escolha Música ou Carga da CPU. A música usa a saída de áudio padrão pelo PulseAudio ou pelo serviço PulseAudio do PipeWire e envia o efeito via USB-C. A carga da CPU funciona com as duas conexões. Mantenha o app aberto durante o efeito."
   },
@@ -626,6 +644,9 @@ window.aulaTranslations = {
     "cpuTitle": "CPU 负载灯效",
     "cpuFeature": "在 macOS 和 Linux 上，颜色会随 CPU 负载变化，从 20% 时的绿色，经 55% 时的黄色，到 90% 时的红色。支持 USB-C 和 2.4 GHz 接收器。",
     "eitherConnection": "两种连接方式均支持内置 RGB 灯效、单键颜色、按键映射和宏。",
+    "desktopControls": "在 macOS 和 Linux 上，你可以从菜单栏或系统托盘查看电量、调节亮度或切换配置。",
+    "macBattery": "蓝牙连接仅支持查看系统提供的电量信息。运行 Aula 并连接 2.4 GHz 接收器后，键盘也可能出现在“电池”小组件中。",
+    "linuxBattery": "蓝牙连接仅支持查看系统提供的电量信息。运行 Aula 并连接 2.4 GHz 接收器后，支持此功能的桌面环境也会在电源菜单中显示键盘电量。",
     "macReactiveGuide": "打开“灯光 → 响应灯效”，选择音乐或 CPU 负载。音乐灯效需要 macOS 14.2 或更高版本以及 USB-C 连接。CPU 负载灯效支持两种连接方式。使用灯效时请保持应用开启。",
     "linuxReactiveGuide": "打开“灯光 → 响应灯效”，选择音乐或 CPU 负载。音乐灯效通过 PulseAudio 或 PipeWire 的 PulseAudio 服务使用默认音频输出，并通过 USB-C 将灯效发送到键盘。CPU 负载灯效支持两种连接方式。使用灯效时请保持应用开启。"
   }
