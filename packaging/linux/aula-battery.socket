@@ -1,0 +1,10 @@
+[Unit]
+Description=AULA keyboard battery updates
+
+[Socket]
+ListenStream=/run/aula-battery.sock
+SocketMode=0666
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

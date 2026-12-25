@@ -631,6 +631,7 @@ static void tray_update_bluetooth(AulaLinuxUI *ui) {
     if (ui->bluetooth_connected != connected_now) {
         ui->bluetooth_connected = connected_now;
         ui->battery_percent = -1;
+        publish_receiver_battery(ui, -1);
         ui->last_battery_query_usec = 0;
         if (connected_now && ui->reactive_cancel && ui->reactive_wireless) {
             ui->reactive_pending_command = 0;

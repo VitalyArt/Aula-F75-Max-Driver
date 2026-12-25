@@ -28,7 +28,7 @@ Test Launch at Login from the packaged app: it uses ServiceManagement and depend
 Build on Linux with Swift 6, GTK4, hidapi, and pkg-config. Ubuntu dependencies:
 
 ```sh
-sudo apt install libgtk-4-dev libhidapi-dev pkg-config
+sudo apt install libgtk-4-dev libhidapi-dev libpulse-dev pkg-config
 ```
 
 Fedora dependencies for source builds:
@@ -46,6 +46,14 @@ make linux-run
 The udev installation requires administrator access. Replug the keyboard and receiver afterward. The rule is maintained in [packaging/linux](../packaging/linux/60-aula-f75-max.rules).
 
 `make linux-deb` builds a Debian/Ubuntu installer in `build/` for the host architecture (amd64 or arm64). ARM64 packages must be built on an ARM64 Linux host with the ARM64 Swift toolchain. CI runs native builds and tests on both Ubuntu 24.04 architectures. It installs the launcher, desktop entry, icon, required Swift runtime libraries, and udev rule. See [the packaging script](../scripts/linux/linux-deb.sh) for packaging dependencies and architecture handling.
+
+#### Linux system battery indicator
+
+Install the DEB to test the optional system integration. Installing only the HID udev rules lets the app read the receiver but does not install the battery service. The package build also uses a C compiler, Linux UHID headers, and libsystemd.so.0.
+
+On systemd 253+ the socket activates a helper under a dynamic UID. The helper gets an open UHID descriptor from systemd, checks the connecting UID against the active logind user on seat0, and accepts one byte per reading (0–100). The virtual keyboard has a fixed descriptor with an empty key field so udev can classify the battery. No keystrokes are sent. Closing the connection removes the device. Do not grant users direct access to /dev/uhid.
+
+To verify, check `systemctl status aula-battery.socket`, run Aula as a desktop user, and compare `upower -d` with the receiver reading in the app. Check that the entry goes away on disconnect or quit. Desktop menus may filter peripheral batteries.
 
 ### Android
 

@@ -47,6 +47,10 @@ sudo apt install ./AulaF75MaxDriver-v*_*.deb
 
 Unplug and reconnect the keyboard and receiver after installation, then open **Aula F75 Max Driver** from your applications menu. Run the app normally, without `sudo`.
 
+With the 2.4 GHz USB receiver, the app shares the keyboard battery level with UPower while running, including in the tray. Open your desktop’s power menu to look for **AULA F75 Max**. The reading refreshes every five minutes or when you check the battery in Aula. Switching to Bluetooth, unplugging the receiver, quitting the app, or losing the reading removes the entry.
+
+The DEB includes an optional helper for systemd 253 or newer with logind, UHID and HID battery support. It accepts percentages from the active local user on seat0. The app does not need access to `/dev/uhid`. Desktop support varies. If the system indicator is unavailable, you can still check the battery in Aula.
+
 The DEB also fixes F1–F12 being treated as media keys by setting `hid_apple fnmode=2` immediately when the module is loaded and saving it in `/etc/modprobe.d/aula-f75-max.conf` for future boots. Installation and upgrades refresh initramfs when `update-initramfs` is available. This system-wide setting affects all keyboards handled by `hid_apple`.
 
 To disable the persistent fix, comment out `options hid_apple fnmode=2` in that file, run `sudo update-initramfs -u`, and reboot. DEB upgrades preserve your configuration edits, but apply `fnmode=2` to the current session again; reboot to restore your chosen boot setting. Purging the package removes its configuration and refreshes initramfs; it does not change the current session's `fnmode`.

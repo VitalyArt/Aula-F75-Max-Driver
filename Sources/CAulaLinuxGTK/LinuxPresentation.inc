@@ -739,7 +739,9 @@ static void command_ready(GObject *object, GAsyncResult *result, gpointer data) 
     for(int i=0;i<7;i++) if(ui->controls[i]) gtk_widget_set_sensitive(ui->controls[i],TRUE);
     gtk_widget_set_sensitive(ui->language_combo,!ui->reactive_cancel);
     if(job->kind==1) gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(ui->upload_progress),success ? 1 : 0);
-    refresh_status(ui); update_lighting_preview(ui); refresh_profiles(ui);
+    refresh_status(ui);
+    if (job->kind == 8) publish_receiver_battery(ui, ui->battery_percent);
+    update_lighting_preview(ui); refresh_profiles(ui);
     g_application_release(G_APPLICATION(ui->app));
     if (ui->quit_after_command) { g_application_quit(G_APPLICATION(ui->app)); return; }
     if (!ui->reactive_cancel && !tray_available(ui) && !gtk_widget_get_visible(GTK_WIDGET(ui->window))) {

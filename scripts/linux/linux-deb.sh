@@ -69,6 +69,12 @@ install -m 0644 "packaging/linux/60-aula-f75-max.rules" "${root}/etc/udev/rules.
 install -m 0644 "packaging/linux/vitalyart.aula-f75-max-driver.gschema.xml" "${root}/usr/share/glib-2.0/schemas/"
 install -m 0644 "LICENSE" "${root}/usr/share/doc/${LINUX_PACKAGE_NAME}/copyright"
 
+mkdir -p "${root}/usr/libexec" "${root}/usr/lib/systemd/system" "${root}/usr/lib/modules-load.d"
+"${CC:-cc}" -O2 -Wall -Wextra tools/linux/aula-battery.c -o "${root}/usr/libexec/aula-battery" -l:libsystemd.so.0
+install -m 0644 packaging/linux/aula-battery.{socket,service} "${root}/usr/lib/systemd/system/"
+install -m 0644 packaging/linux/aula-battery.conf "${root}/usr/lib/modules-load.d/"
+install -m 0755 packaging/linux/deb-prerm "${root}/DEBIAN/prerm"
+
 installed_size="$(du -sk "$root" | awk '{ print $1 }')"
 build_date="$(date -u +%F)"
 sed \

@@ -6,6 +6,8 @@ if ! command -v swiftc >/dev/null 2>&1; then
 fi
 # An isolated config and mocked HID keep this check independent of real devices.
 test_dir="$(mktemp -d /tmp/aula-ui-test.XXXXXX)"
+cc -Wall -Wextra -Werror Tests/LinuxPresentation/BatteryServiceTests.c -o "$test_dir/battery-test"
+"$test_dir/battery-test"
 export AULA_TEST_OUTPUT="$test_dir"
 export XDG_CONFIG_HOME="$test_dir/config"
 export GSETTINGS_BACKEND=memory GDK_BACKEND=x11 GSK_RENDERER=cairo

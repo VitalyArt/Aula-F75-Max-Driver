@@ -1,5 +1,6 @@
 /* Integration test against real GTK widgets and Swift previews; HID is mocked.
  * Run with scripts/linux/linux-ui-test.sh. No keyboard commands reach hardware. */
+#define AULA_BATTERY_SOCKET "/dev/null/aula-test.sock"
 #include "../../Sources/CAulaLinuxGTK/AulaLinuxGTK.c"
 #include <assert.h>
 
@@ -222,6 +223,20 @@ int main(int argc,char **argv) {
     assert(sent_rgb==1 && current_lighting(ui).brightness==4);
     ui->has_applied=FALSE;
     mock_keymap=0; mock_dongle=1; refresh_status(ui);
+    int pair[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0, pair) == 0);
+    ui->battery_socket = pair[0];
+    assert(query_battery(ui, TRUE));
+    wait_command(ui);
+    uint8_t level;
+    assert(read(pair[1], &level, 1) == 1 && level == 80);
+    mock_dongle=0; refresh_status(ui);
+    assert(read(pair[1], &level, 1) == 0 && ui->battery_socket == -1);
+    close(pair[1]);
+    mock_dongle=1; refresh_status(ui);
+    assert(query_battery(ui, TRUE));
+    wait_command(ui);
+    assert(ui->battery_percent == 80 && ui->battery_socket == -1);
     assert(gtk_widget_get_visible(effects_note));
     assert(!gtk_widget_get_sensitive(ui->apply_rgb_button));
     assert(gtk_widget_get_visible(ui->per_key_note));

@@ -242,6 +242,7 @@ typedef struct {
     int keymap_device_count;
     int wireless_configuration_count;
     int battery_percent;
+    int battery_socket;
     gboolean bluetooth_connected;
     int bluetooth_battery_percent;
     gint64 last_battery_query_usec;
@@ -253,7 +254,10 @@ typedef struct {
 
 static void tray_free(LinuxTray *tray);
 
+#include "LinuxSystemBattery.inc"
+
 static void mark_window_closed(AulaLinuxUI *ui) {
+    publish_receiver_battery(ui, -1);
     ui->closed = TRUE;
     g_clear_pointer(&ui->tray, tray_free);
 }
@@ -617,6 +621,7 @@ static gboolean refresh_status(AulaLinuxUI *ui) {
 
     if (changed && previous_dongle > 0 && dongle == 0) {
         ui->battery_percent = -1;
+        publish_receiver_battery(ui, -1);
         gtk_label_set_text(GTK_LABEL(ui->battery_value), L("Unknown"));
     }
 
@@ -1127,6 +1132,7 @@ static void activate(GtkApplication *app, gpointer user_data) {
     }
     install_css(); install_icon_search_path();
     AulaLinuxUI *ui=g_new0(AulaLinuxUI,1);
+    ui->battery_socket = -1;
     ui->battery_percent=-1; ui->bluetooth_battery_percent=-1; ui->selected_profile=-1;
     ui->animation_start=g_get_monotonic_time();
     GtkWidget *window=gtk_application_window_new(app);
