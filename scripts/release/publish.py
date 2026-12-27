@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish installers before exposing their signed update metadata."""
+"""Publish installers and their signed Sparkle feed together."""
 import os
 from pathlib import Path
 import subprocess
@@ -12,6 +12,7 @@ def publish():
     feed = directory / 'macos.appcast.xml'
     if not feed.is_file():
         raise ValueError(f'Missing signed appcast: {feed}')
+    assets = [*assets, feed]
     tag = identity['tag']
     exists = subprocess.run(['gh', 'release', 'view', tag], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
     if exists:

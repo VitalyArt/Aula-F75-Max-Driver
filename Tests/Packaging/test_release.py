@@ -102,9 +102,11 @@ class PackagingTests(unittest.TestCase):
                 publish.publish()
             lines = log.read_text().splitlines()
             self.assertTrue(lines[1].startswith('release create'))
+            self.assertEqual(lines[1].split().count(str(feed)), 1)
             self.assertEqual(lines[2], 'feed')
             self.assertTrue(lines[4].startswith('release edit'))
             self.assertTrue(lines[5].startswith('release upload'))
+            self.assertEqual(lines[5].split().count(str(feed)), 1)
             self.assertEqual(lines[6], 'feed')
 
 
