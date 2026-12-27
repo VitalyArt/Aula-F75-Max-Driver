@@ -5,10 +5,15 @@
     <string name="app_language">Тіл</string>
     <string name="navigation_back">Артқа</string>
     <string name="lighting_effect">Әсер</string>
-    <string name="tab_performance">Жауап</string>
+    <string name="tab_performance">Жауап және ұйқы</string>
     <string name="tab_diagnostics">Диагностика</string>
     <string name="connection_status">Қосылым</string>
     <string name="display_preview">Пернетақта экранын алдын ала қарау</string>
     <string name="refresh_battery">Батарея деңгейін жаңарту</string>
     <string name="sync_clock">Сағатты синхрондау</string>
+    <string name="nav_settings">Баптаулар</string>
+    <string name="nav_help">Анықтама</string>
+    <string name="nav_menu">Мәзір</string>
+    <string name="tab_home">Шолу</string>
+    <string name="tab_display">Экран</string>
 </resources>

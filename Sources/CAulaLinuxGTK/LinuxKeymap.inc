@@ -82,6 +82,9 @@ static void on_keymap_preview_click(GtkGestureClick *gesture, int presses, doubl
     int width = gtk_widget_get_width(ui->keymap_stage), height = gtk_widget_get_height(ui->keymap_stage);
     double unit = fmin((width-32.)/17.1, (height-24.)/7.4);
     if (unit <= 0) return;
+    cairo_matrix_t pose = keyboard_pose(ui, width, height);
+    if (cairo_matrix_invert(&pose) != CAIRO_STATUS_SUCCESS) return;
+    cairo_matrix_transform_point(&pose, &x, &y);
     x = (x - (width - unit*17.1)/2)/unit - .55;
     y = (y - (height - unit*7.4)/2)/unit - .5;
     for (int i = 0; i < preview_key_count; i++) {
@@ -133,13 +136,22 @@ static void confirm_keymap(GtkButton *button, gpointer data) {
 static void create_keymap(GtkWidget *page, AulaLinuxUI *ui) {
     ui->keymap_note = label_new("Connect one AULA F75 Max by USB-C or through its 2.4G receiver.", "warning-box");
     gtk_box_append(GTK_BOX(page), ui->keymap_note);
-    gtk_box_append(GTK_BOX(page), label_new("Standard ANSI layout", "muted"));
+    GtkWidget *layout_row = hbox_new(12);
+    GtkWidget *layout_name = label_new("Standard ANSI layout", "muted");
+    gtk_widget_set_hexpand(layout_name, TRUE);
+    gtk_box_append(GTK_BOX(layout_row),layout_name);
+    gtk_box_append(GTK_BOX(page),layout_row);
     const char *layers[] = {"Base", "Fn"};
     ui->keymap_layer = make_combo(layers, G_N_ELEMENTS(layers), 0);
-    gtk_box_append(GTK_BOX(page), setting_row("Layer", ui->keymap_layer));
+    GtkWidget *controls = vbox_new(12);
+    add_class(controls, "panel");
+    GtkWidget *layer_row = setting_row("Layer", ui->keymap_layer);
+    gtk_widget_set_hexpand(layer_row,FALSE);
+    gtk_box_append(GTK_BOX(layout_row),layer_row);
 
-    ui->keymap_stage = keyboard_stage(ui, 3, 260);
+    ui->keymap_stage = keyboard_stage(ui, 3, 360);
     gtk_box_append(GTK_BOX(page), ui->keymap_stage);
+    gtk_box_append(GTK_BOX(page), controls);
     GtkGesture *click = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
     g_signal_connect(click, "released", G_CALLBACK(on_keymap_preview_click), ui);
@@ -171,8 +183,10 @@ static void create_keymap(GtkWidget *page, AulaLinuxUI *ui) {
     ui->ordinary_actions = gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(ui->keymap_action)), NULL);
     refresh_macro_choices(ui);
     gtk_combo_box_set_active(GTK_COMBO_BOX(ui->keymap_key), 0);
-    gtk_box_append(GTK_BOX(page), setting_row("Physical key", ui->keymap_key));
-    gtk_box_append(GTK_BOX(page), setting_row("Assigned action", ui->keymap_action));
+    GtkWidget *assignment = wrapping_flow(2, 12);
+    gtk_flow_box_insert(GTK_FLOW_BOX(assignment),setting_row("Physical key",ui->keymap_key),-1);
+    gtk_flow_box_insert(GTK_FLOW_BOX(assignment),setting_row("Assigned action",ui->keymap_action),-1);
+    gtk_box_append(GTK_BOX(controls),assignment);
 
     GtkWidget *buttons = hbox_new(12);
     ui->macro_new = make_button("New Macro…", "list-add-symbolic");
@@ -184,8 +198,8 @@ static void create_keymap(GtkWidget *page, AulaLinuxUI *ui) {
     ui->keymap_restore = make_button("Restore Factory Action", "edit-undo-symbolic");
     ui->keymap_apply = make_button("Apply Layer…", "emblem-ok-symbolic");
     add_class(ui->keymap_apply, "suggested-action");
+    gtk_box_append(GTK_BOX(controls), buttons);
     gtk_box_append(GTK_BOX(buttons), ui->keymap_restore);
-    gtk_box_append(GTK_BOX(page), buttons);
     ui->keymap_bar = hbox_new(12);
     ui->keymap_scope = label_new("", "muted");
     gtk_widget_set_hexpand(ui->keymap_scope, TRUE);

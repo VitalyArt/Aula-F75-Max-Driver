@@ -11,6 +11,7 @@ import SwiftUI
 /// The animation pauses when the view is off screen, when `isAnimating` is
 /// false, or when the user has turned on Reduce Motion.
 struct KeyboardStageView: View {
+    @Environment(\.keyboardTilt) private var tilt
     let settings: LightingSettings
     var screenImage: CGImage? = nil
     var isAnimating: Bool = true
@@ -59,9 +60,13 @@ struct KeyboardStageView: View {
             }
             if let onSelectKey {
                 keySelectionOverlay(onSelectKey)
+            } else if !selectedKeyIDs.isEmpty {
+                keySelectionOverlay { _ in }.allowsHitTesting(false)
             }
         }
         .aspectRatio(caseSize.width / caseSize.height, contentMode: .fit)
+        .modifier(BoardPose(amount: customColors == nil ? tilt : 0))
+        .shadow(color: .black.opacity(0.75), radius: 12, y: 14)
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
         .trackingWindowVisibility($isWindowVisible)
@@ -79,7 +84,7 @@ struct KeyboardStageView: View {
                 } label: {
                     RoundedRectangle(cornerRadius: geometry.unit * 0.12)
                         .strokeBorder(
-                            (key.id == selectedKeyID || selectedKeyIDs.contains(key.id)) ? Color.accentColor : .clear,
+                            (key.id == selectedKeyID || selectedKeyIDs.contains(key.id)) ? AulaPalette.accent : .clear,
                             lineWidth: 2
                         )
                         .frame(width: frame.width, height: frame.height)
@@ -146,7 +151,7 @@ struct KeyboardStageView: View {
                 endPoint: CGPoint(x: caseRect.minX, y: caseRect.maxY)
             ))
         }
-        context.stroke(shape, with: .color(.white.opacity(0.12)), lineWidth: max(1, unit * 0.04))
+        context.stroke(shape, with: .color(AulaPalette.ink.opacity(0.40)), lineWidth: max(1, unit * 0.04))
 
         let plate = Path(
             roundedRect: caseRect.insetBy(dx: unit * 0.22, dy: unit * 0.22),
@@ -171,7 +176,7 @@ struct KeyboardStageView: View {
                 resolvedByWidth[width] = context.resolve(Image(decorative: sprite, scale: 1).renderingMode(.template))
             }
             guard var image = resolvedByWidth[width] else { continue }
-            image.shading = .color(glow[key.id, default: .clear])
+            image.shading = .color(glow[key.id, default: .clear].opacity(0.67))
             context.draw(image, in: toCanvas(key.frame).insetBy(dx: -margin, dy: -margin))
         }
     }
@@ -182,12 +187,15 @@ struct KeyboardStageView: View {
         for key in layout.keys {
             let cell = toCanvas(key.frame)
             let cap = cell.insetBy(dx: unit * 0.075, dy: unit * 0.075)
-            let palette = capPalette(for: key)
+            let tone = Self.rowTones[key.row]
+            func graphite(_ level: Double) -> Color {
+                Color(red: tone * level * 1.06, green: tone * level * 1.025, blue: tone * level)
+            }
             let capShape = Path(roundedRect: cap, cornerRadius: unit * 0.13, style: .continuous)
 
             // Cap skirt, darker at the bottom like a sculpted keycap.
             context.fill(capShape, with: .linearGradient(
-                Gradient(colors: [palette.skirtTop, palette.skirtBottom]),
+                Gradient(colors: [graphite(0.86), graphite(0.32)]),
                 startPoint: CGPoint(x: cap.midX, y: cap.minY),
                 endPoint: CGPoint(x: cap.midX, y: cap.maxY)
             ))
@@ -199,20 +207,35 @@ struct KeyboardStageView: View {
                 width: cap.width - unit * 0.18,
                 height: cap.height - unit * 0.2
             )
+            var bevel = Path()
+            bevel.move(to: CGPoint(x: cap.minX, y: cap.minY + unit * 0.09))
+            bevel.addLine(to: CGPoint(x: top.minX, y: top.minY))
+            bevel.addLine(to: CGPoint(x: top.minX, y: top.maxY))
+            bevel.addLine(to: CGPoint(x: cap.minX, y: cap.maxY - unit * 0.09))
+            bevel.closeSubpath()
+            context.fill(bevel, with: .linearGradient(
+                Gradient(colors: [graphite(1.17), graphite(0.47)]),
+                startPoint: cap.origin, endPoint: CGPoint(x: cap.minX, y: cap.maxY)
+            ))
             context.fill(
-                Path(roundedRect: top, cornerRadius: unit * 0.1, style: .continuous),
+                Path(roundedRect: top, cornerRadius: unit * 0.064, style: .continuous),
                 with: .linearGradient(
-                    Gradient(colors: [palette.faceTop, palette.faceBottom]),
-                    startPoint: CGPoint(x: top.midX, y: top.minY),
-                    endPoint: CGPoint(x: top.midX, y: top.maxY)
+                    Gradient(stops: [
+                        .init(color: graphite(1.13), location: 0),
+                        .init(color: graphite(1), location: 0.14),
+                        .init(color: graphite(0.88), location: 0.84),
+                        .init(color: graphite(0.69), location: 1)
+                    ]),
+                    startPoint: top.origin,
+                    endPoint: CGPoint(x: top.maxX, y: top.minY + top.height * 0.18)
                 )
             )
 
             if showLegends, !key.label.isEmpty {
                 let legend = Text(key.label)
-                    .font(.system(size: unit * 0.2, weight: .medium))
-                    .foregroundColor(key.tone == .light ? Color(white: 0.25) : Color(white: 0.62))
-                context.draw(legend, at: CGPoint(x: top.minX + unit * 0.08, y: top.maxY - unit * 0.06), anchor: .bottomLeading)
+                    .font(.system(size: unit * 0.155, weight: .medium))
+                    .foregroundColor(AulaPalette.ink.opacity(0.76))
+                context.draw(legend, at: CGPoint(x: top.minX + unit * 0.08, y: top.maxY + unit * 0.135), anchor: .bottomLeading)
             }
         }
     }
@@ -233,29 +256,7 @@ struct KeyboardStageView: View {
         }
     }
 
-    private struct CapPalette {
-        let faceTop: Color
-        let faceBottom: Color
-        let skirtTop: Color
-        let skirtBottom: Color
-    }
-
-    /// Light grey caps on the upper rows fading to near-black at the bottom,
-    /// matching the F75 Max's two-tone keycap set.
-    private func capPalette(for key: KeyboardKey) -> CapPalette {
-        if key.tone == .light {
-            return CapPalette(
-                faceTop: KeyboardKeycapPalette.faceTop, faceBottom: KeyboardKeycapPalette.faceBottom,
-                skirtTop: KeyboardKeycapPalette.skirtTop, skirtBottom: KeyboardKeycapPalette.skirtBottom
-            )
-        }
-        // Dark caps get a little lighter on row 3 so the fade looks gradual.
-        let lift = key.row == 3 ? 0.08 : 0.0
-        return CapPalette(
-            faceTop: Color(white: 0.24 + lift), faceBottom: Color(white: 0.17 + lift),
-            skirtTop: Color(white: 0.13 + lift), skirtBottom: Color(white: 0.07 + lift)
-        )
-    }
+    private static let rowTones = [0.68, 0.60, 0.49, 0.365, 0.29, 0.235]
 
     private func drawScreen(in context: inout GraphicsContext, unit: CGFloat, toCanvas: (CGRect) -> CGRect) {
         let bezel = toCanvas(layout.screenFrame)
@@ -295,7 +296,7 @@ struct KeyboardStageView: View {
         context.drawLayer { layer in
             layer.addFilter(.shadow(color: .black.opacity(0.7), radius: unit * 0.12, x: 0, y: unit * 0.06))
             layer.fill(knob, with: .radialGradient(
-                Gradient(colors: [Color(white: 0.42), Color(white: 0.12)]),
+                Gradient(colors: [Color(white: 0.20), Color(white: 0.035)]),
                 center: CGPoint(x: centre.x - radius * 0.35, y: centre.y - radius * 0.4),
                 startRadius: 0,
                 endRadius: radius * 1.4
@@ -312,7 +313,7 @@ struct KeyboardStageView: View {
             ticks.addLine(to: outer)
         }
         context.stroke(ticks, with: .color(.black.opacity(0.35)), lineWidth: max(0.5, unit * 0.015))
-        context.stroke(knob, with: .color(.white.opacity(0.18)), lineWidth: max(0.5, unit * 0.02))
+        context.stroke(knob, with: .color(AulaPalette.ink.opacity(0.82)), lineWidth: max(0.5, unit * 0.055))
     }
 
     /// The light bar on the space bar and the status dot beside Caps Lock.
@@ -416,24 +417,43 @@ enum GlowSprites {
 
 /// The dark "stage" backdrop the keyboard sits on: a deep rounded panel with a
 /// soft spotlight, used on Home, Lighting and Screen.
+private struct BoardPose: GeometryEffect {
+    var amount: Double
+    var animatableData: Double {
+        get { amount }
+        set { amount = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let x = size.width / 2
+        let y = size.height / 2
+        return ProjectionTransform(CGAffineTransform(
+            a: 1 - 0.02 * amount, b: -0.054 * amount,
+            c: -0.103 * amount, d: 1 - 0.16 * amount,
+            tx: (0.02 * x + 0.103 * y) * amount, ty: (0.054 * x + 0.16 * y) * amount
+        ))
+    }
+}
+
+private struct KeyboardTiltKey: EnvironmentKey {
+    static let defaultValue = 0.0
+}
+
+extension EnvironmentValues {
+    var keyboardTilt: Double {
+        get { self[KeyboardTiltKey.self] }
+        set { self[KeyboardTiltKey.self] = newValue }
+    }
+}
+
 struct StageBackdrop<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
         content
-            .padding(20)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        RadialGradient(
-                            colors: [Color(white: 0.16), Color(white: 0.05)],
-                            center: .init(x: 0.5, y: 0.35),
-                            startRadius: 10,
-                            endRadius: 520
-                        )
-                    )
-            }
+            .background(RadialGradient(colors: [Color(red: 0.19, green: 0.12, blue: 0.09), AulaPalette.canvas], center: .center, startRadius: 0, endRadius: 380))
             .environment(\.colorScheme, .dark)
     }
 }

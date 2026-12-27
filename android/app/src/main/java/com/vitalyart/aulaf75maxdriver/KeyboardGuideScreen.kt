@@ -31,9 +31,7 @@ internal fun KeyboardGuideScreen() {
     var openChapter by rememberSaveable { mutableIntStateOf(guideGroups.first().title) }
     val uriHandler = LocalUriHandler.current
     ScreenColumn {
-        Text(stringResource(R.string.guide_intro), style = MaterialTheme.typography.bodyLarge)
         SectionCard {
-            Text(stringResource(R.string.guide_mode), style = MaterialTheme.typography.titleMedium)
             AulaChoices(
                 options = listOf("windows", "mac"),
                 selected = mode,
@@ -41,9 +39,19 @@ internal fun KeyboardGuideScreen() {
                 label = { if (it == "windows") "Windows" else "Mac" }
             )
             Text(
-                stringResource(R.string.guide_mode_note),
+                stringResource(R.string.guide_intro) + " " + stringResource(R.string.guide_mode_note),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        val example = guideGroups.firstOrNull { it.title == openChapter }?.entries
+            ?.firstOrNull { it.mode == "all" || it.mode == mode }
+        if (example != null) {
+            KeyboardStage(
+                settings = LightingSettings(mode = 0),
+                modifier = Modifier.widthIn(max = 500.dp),
+                selectedKeys = KeyboardLayout.keys.filter { it.label in example.keys || it.id in example.keys }
+                    .map { it.id }.toSet()
             )
         }
         SectionCard {

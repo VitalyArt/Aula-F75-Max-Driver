@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.nativeCanvas
@@ -45,25 +46,18 @@ private fun grey(v: Float) = android.graphics.Color.rgb((v*255).toInt(),(v*255).
 
 @Composable
 fun StagePanel(content: @Composable ColumnScope.() -> Unit) {
-    val shape = MaterialTheme.shapes.extraLarge
     Column(
         modifier = Modifier.fillMaxWidth()
-            .clip(shape)
-            .drawWithCache {
-                val backdrop = Brush.radialGradient(
-                    colors = listOf(Color(0xFF292929), Color(0xFF0D0D0D)),
-                    center = Offset(size.width * 0.5f, size.height * 0.35f),
-                    radius = maxOf(size.width, size.height) * 0.75f
-                )
-                onDrawBehind { drawRect(backdrop) }
-            }
-            .padding(AulaSpacing.section),
+            .background(MaterialTheme.colorScheme.background)
+            .padding(vertical = AulaSpacing.inline),
         verticalArrangement = Arrangement.spacedBy(AulaSpacing.control),
         content = content
     )
 }
 
 /** Cache the expensive cap legends and gradients independently of the RGB frames. */
+private val rowTones = floatArrayOf(0.68f, 0.60f, 0.49f, 0.365f, 0.29f, 0.235f)
+
 private class KeyboardArtwork(val width: Int, val height: Int) {
     val unit = width / 17.1f
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -72,20 +66,45 @@ private class KeyboardArtwork(val width: Int, val height: Int) {
         val c=NativeCanvas(bitmap)
         KeyboardLayout.keys.forEach { key ->
             val r=rect(key.x,key.y,key.width,1f).apply { inset(unit*0.075f,unit*0.075f) }
-            val lift=if(key.row==3)0.08f else 0f
-            fun fill(top: Int,bottom: Int,box: RectF,radius: Float) {
-                paint.shader=LinearGradient(0f,box.top,0f,box.bottom,top,bottom,Shader.TileMode.CLAMP)
-                c.drawRoundRect(box,radius,radius,paint);paint.shader=null
+            val tone = rowTones[key.row]
+            fun graphite(level: Float): Int {
+                val v = tone * level * 255
+                return android.graphics.Color.rgb((v * 1.06f).toInt(), (v * 1.025f).toInt(), v.toInt())
             }
-            fill(if(key.light)KeycapPalette.skirtTop.toArgb() else grey(0.13f+lift),if(key.light)KeycapPalette.skirtBottom.toArgb() else grey(0.07f+lift),r,unit*0.13f)
-            val face=RectF(r.left+unit*0.09f,r.top+unit*0.05f,r.right-unit*0.09f,r.bottom-unit*0.15f)
-            fill(if(key.light)KeycapPalette.faceTop.toArgb() else grey(0.24f+lift),if(key.light)KeycapPalette.faceBottom.toArgb() else grey(0.17f+lift),face,unit*0.1f)
-            if(unit>=14f) {paint.color=grey(if(key.light)0.25f else 0.68f);paint.textSize=unit*0.2f
-                c.drawText(key.label,face.left+unit*0.08f,face.bottom-unit*0.06f,paint)}
+            val bevel = unit * 0.083f
+            val face = RectF(r.left + bevel, r.top + unit * 0.036f, r.right - bevel, r.bottom - unit * 0.169f)
+            paint.shader = LinearGradient(0f, r.top, 0f, r.bottom, graphite(0.86f), graphite(0.32f), Shader.TileMode.CLAMP)
+            c.drawRoundRect(r, unit * 0.09f, unit * 0.09f, paint)
+            val edge = android.graphics.Path().apply {
+                moveTo(r.left, r.top + bevel)
+                lineTo(face.left, face.top)
+                lineTo(face.left, face.bottom)
+                lineTo(r.left, r.bottom - bevel)
+                close()
+            }
+            paint.shader = LinearGradient(0f, r.top, 0f, r.bottom, graphite(1.16f), graphite(0.49f), Shader.TileMode.CLAMP)
+            c.drawPath(edge, paint)
+            paint.shader = LinearGradient(
+                face.left, face.top, face.right, face.top + face.height() * 0.18f,
+                intArrayOf(graphite(1.13f), graphite(1f), graphite(0.88f), graphite(0.69f)),
+                floatArrayOf(0f, 0.14f, 0.84f, 1f), Shader.TileMode.CLAMP
+            )
+            c.drawRoundRect(face, unit * 0.064f, unit * 0.064f, paint)
+            paint.shader = null
+            if (unit >= 14f) {
+                paint.color = grey(0.76f)
+                paint.textSize = unit * 0.15f
+                c.drawText(key.label, face.left + unit * 0.08f, face.bottom + unit * 0.135f, paint)
+            }
         }
         val knob=rect(15.13f,0.08f,0.84f,0.84f)
-        paint.shader=RadialGradient(knob.centerX()-unit*0.12f,knob.centerY()-unit*0.12f,unit*0.6f,intArrayOf(grey(0.42f),grey(0.12f)),null,Shader.TileMode.CLAMP)
+        paint.shader=RadialGradient(knob.centerX()-unit*0.12f,knob.centerY()-unit*0.12f,unit*0.6f,intArrayOf(grey(0.20f),grey(0.035f)),null,Shader.TileMode.CLAMP)
         c.drawOval(knob,paint);paint.shader=null
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = unit * 0.055f
+        paint.color = grey(0.82f)
+        c.drawOval(knob, paint)
+        paint.style = Paint.Style.FILL
         paint.color=grey(0.09f);paint.strokeWidth=max(0.5f,unit*0.015f)
         for(i in 0..35) {val a=i*2*PI/36
             c.drawLine(knob.centerX()+cos(a).toFloat()*unit*0.35f,knob.centerY()+sin(a).toFloat()*unit*0.35f,
@@ -104,6 +123,8 @@ private class KeyboardArtwork(val width: Int, val height: Int) {
 fun KeyboardStage(
     settings: LightingSettings,
     modifier: Modifier = Modifier,
+    displayDetail: Boolean = false,
+    displayFrame: Bitmap? = null,
     selectedKeyId: String? = null,
     selectedKeys: Set<String> = emptySet(),
     customColors: Map<String, Int>? = null,
@@ -145,23 +166,45 @@ fun KeyboardStage(
             }?.let(onSelectKey)
         }
     }
-    Canvas(modifier.fillMaxWidth().aspectRatio(17.1f/7.4f).then(selection).semantics {contentDescription=description}
+    val tilt = if (customColors == null) LocalKeyboardTilt.current else 0f
+    Canvas(modifier.fillMaxWidth().padding(vertical = (12f * tilt).dp)
+        .aspectRatio(17.1f/7.4f).graphicsLayer {
+        rotationX = -23f * tilt
+        rotationY = 10f * tilt
+        rotationZ = -4f * tilt
+        cameraDistance = 520f * density
+    }.then(selection).semantics {contentDescription=description}
         .onGloballyPositioned { coordinates ->
             dimensions=coordinates.size.width to coordinates.size.height
             visible=coordinates.boundsInWindow().overlaps(Rect(0f,0f,view.width.toFloat(),view.height.toFloat()))
         }) {
         val a=artwork ?: return@Canvas
         val c=drawContext.canvas.nativeCanvas;val p=a.paint;val u=a.unit
+        c.save()
+        if (displayDetail) {
+            c.clipRect(0f, 0f, size.width, size.height)
+            c.translate(size.width / 2f, size.height / 2f)
+            c.scale(3.4f, 3.4f)
+            c.translate(-15f * u, -1.15f * u)
+        }
         p.shader=LinearGradient(0f,0f,0f,size.height,grey(0.16f),grey(0.07f),Shader.TileMode.CLAMP)
         c.drawRoundRect(RectF(0f,0f,size.width,size.height),u*0.45f,u*0.45f,p);p.shader=null
+        p.style = Paint.Style.STROKE
+        p.color = grey(0.45f)
+        p.strokeWidth = u * 0.05f
+        c.drawRoundRect(RectF(0f, 0f, size.width, size.height), u * 0.45f, u * 0.45f, p)
+        p.style = Paint.Style.FILL
+        p.alpha = 255
         p.color=grey(0.035f);c.drawRoundRect(RectF(u*0.22f,u*0.22f,size.width-u*0.22f,size.height-u*0.22f),u*0.28f,u*0.28f,p)
         KeyboardLayout.keys.forEach {key ->
             val color = customColors?.let { 0xff000000.toInt() or (it[key.id] ?: 0) }
                 ?: LightingEffectRenderer.color(settings,(key.x+key.width/2)/16.0,(key.y+0.5)/6.4,time).argb()
             p.colorFilter=android.graphics.PorterDuffColorFilter(color,android.graphics.PorterDuff.Mode.SRC_IN)
             val r=a.rect(key.x-0.45f,key.y-0.45f,key.width+0.9f,1.9f)
+            p.alpha = 165
             c.drawBitmap(a.glows.getValue(key.width),null,r,p)
         }
+        p.alpha = 255
         p.colorFilter=null;c.drawBitmap(a.caps,0f,0f,p)
         KeyboardLayout.keys.forEach {key ->
             val selected = key.id == selectedKeyId || key.id in selectedKeys
@@ -179,7 +222,11 @@ fun KeyboardStage(
         display.inset(u*0.06f,u*0.06f)
         p.color = android.graphics.Color.rgb(12, 18, 34)
         c.drawRect(display, p)
-        if (u >= 14) {
+        if (displayDetail && displayFrame != null) {
+            val side = display.height()
+            val left = display.centerX() - side / 2f
+            c.drawBitmap(displayFrame, null, RectF(left, display.top, left + side, display.bottom), p)
+        } else if (u >= 14) {
             p.color = grey(0.9f)
             p.textSize = u * 0.24f
             p.textAlign = Paint.Align.CENTER
@@ -187,6 +234,7 @@ fun KeyboardStage(
             c.drawText(timeLabel, display.centerX(), display.centerY() + u * 0.08f, p)
             p.textAlign = Paint.Align.LEFT
         }
+        c.restore()
     }
 }
 

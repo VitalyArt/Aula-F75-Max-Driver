@@ -22,8 +22,11 @@ final class LightingProfileStoreTests: XCTestCase {
     func testNavigationKeepsOriginalShortcuts() {
         XCTAssertEqual(SidebarPage.mainPages, [.home, .lighting, .keymap, .screen, .performance])
         XCTAssertEqual(SidebarPage.allCases[8], .keymap)
-        XCTAssertEqual(SidebarPage.allCases[5].sidebarItem, .guide)
-        XCTAssertEqual(SidebarPage.allCases[6].sidebarItem, .guide)
+        XCTAssertEqual(SidebarPage.allCases[5], .diagnostics)
+        XCTAssertEqual(SidebarPage.allCases[6], .activityLog)
+        let menu = SidebarPage.mainPages + [.settings] + SidebarPage.helpPages
+        XCTAssertEqual(menu, [.home, .lighting, .keymap, .screen, .performance, .settings, .guide, .diagnostics, .activityLog])
+        XCTAssertEqual(Set(menu), Set(SidebarPage.allCases))
     }
 
     func testFirstLaunchSeedsThreeStarters() {

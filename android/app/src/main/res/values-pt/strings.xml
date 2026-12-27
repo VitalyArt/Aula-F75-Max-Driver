@@ -5,10 +5,15 @@
     <string name="app_language">Idioma</string>
     <string name="navigation_back">Voltar</string>
     <string name="lighting_effect">Efeito</string>
-    <string name="tab_performance">Resposta</string>
+    <string name="tab_performance">Resposta e suspensão</string>
     <string name="tab_diagnostics">Diagnóstico</string>
     <string name="connection_status">Conexão</string>
     <string name="display_preview">Prévia da tela do teclado</string>
     <string name="refresh_battery">Atualizar bateria</string>
     <string name="sync_clock">Sincronizar relógio</string>
+    <string name="nav_settings">Configurações</string>
+    <string name="nav_help">Ajuda</string>
+    <string name="nav_menu">Menu</string>
+    <string name="tab_home">Visão geral</string>
+    <string name="tab_display">Tela</string>
 </resources>

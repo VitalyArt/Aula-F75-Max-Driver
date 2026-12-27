@@ -25,7 +25,7 @@ enum SidebarPage: String, CaseIterable, Identifiable, Hashable {
         case .settings: return L10n.text("Settings")
         case .diagnostics: return L10n.text("Diagnostics")
         case .activityLog: return L10n.text("Activity Log")
-        case .guide: return L10n.text("guide.title")
+        case .guide: return L10n.text("Help")
         case .keymap: return L10n.text("Keys")
         }
     }
@@ -46,10 +46,4 @@ enum SidebarPage: String, CaseIterable, Identifiable, Hashable {
 
     static let mainPages: [SidebarPage] = [.home, .lighting, .keymap, .screen, .performance]
     static let helpPages: [SidebarPage] = [.guide, .diagnostics, .activityLog]
-
-    var sidebarItem: SidebarPage {
-        Self.helpPages.contains(self) ? .guide : self
-    }
-
-    var sidebarTitle: String { self == .guide ? L10n.text("Help") : title }
 }

@@ -94,7 +94,7 @@ void aula_linux_restore_command(char *b,int n,int l,int s) { (void)l;(void)s;g_s
 void aula_linux_set_game_mode(char *b,int n,int e,int l,int s) { (void)e;(void)l;(void)s;g_strlcpy(b,"Game",n); }
 void aula_linux_configure_language(const char *code,char *b,int n) { g_strlcpy(b,code,n); }
 void aula_linux_current_language_code(char *b,int n) { g_strlcpy(b,"en",n); }
-void aula_linux_localized_string(const char *key,char *b,int n) { g_strlcpy(b,key,n); }
+// Test support resolves guide keys from the English resource bundle.
 
 static void pump(int milliseconds) {
     gint64 until=g_get_monotonic_time()+milliseconds*1000;
@@ -509,10 +509,25 @@ int main(int argc,char **argv) {
         choose_page(ui,i);
         char name[64]; snprintf(name,sizeof(name),"%s.png",pages[i]); screenshot(ui,name);
     }
-    assert(gtk_widget_get_visible(ui->help_tabs) && !gtk_widget_get_visible(ui->status_row));
-    g_signal_emit_by_name(ui->help_buttons[2], "clicked");
-    assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack), "log"));
-    // Help tabs must preserve existing numeric navigation.
+    assert(!gtk_widget_get_visible(ui->status_row));
+    const char *menu[] = {"home","lighting","keymap","screen","performance","settings","guide","diagnostics","log"};
+    for (int i = 0; i < 9; i++) {
+        GtkListBoxRow *row = gtk_list_box_get_row_at_index(ui->navigation, i);
+        assert(row);
+        gtk_list_box_select_row(ui->navigation, row);
+        assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack), menu[i]));
+        if (!strcmp(menu[i], "keymap")) {
+            pump(400);
+            screenshot(ui, "keymap.png");
+            int selected = gtk_combo_box_get_active(GTK_COMBO_BOX(ui->keymap_key));
+            gtk_window_set_default_size(window,820,560);
+            pump(180);
+            assert(gtk_combo_box_get_active(GTK_COMBO_BOX(ui->keymap_key)) == selected);
+            screenshot(ui, "keymap-narrow.png");
+            gtk_window_set_default_size(window,1040,800);
+        }
+    }
+    // Sidebar items must preserve existing numeric navigation.
     page_shortcuts(NULL,GDK_KEY_6,0,GDK_CONTROL_MASK,ui->navigation);
     assert(!strcmp(gtk_stack_get_visible_child_name(ui->stack),"diagnostics"));
     page_shortcuts(NULL,GDK_KEY_7,0,GDK_CONTROL_MASK,ui->navigation);

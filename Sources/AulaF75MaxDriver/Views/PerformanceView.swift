@@ -10,12 +10,33 @@ struct PerformanceView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 DeviceRequirementNote(.receiver)
-                ResponsiveColumns {
+                VStack(spacing: 16) {
                     typingCard
                     gameModeCard
                 }
             }
             .pageColumn()
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 10) {
+                Divider()
+                HStack {
+                    CardFootnote(L10n.text("Changes are sent when you press Apply."))
+                    Spacer()
+                    Button {
+                        model.applyPerformance()
+                    } label: {
+                        Label(L10n.text("Apply"), systemImage: "checkmark")
+                    }
+                    .buttonStyle(IndustrialActionStyle())
+                    .keyboardShortcut(.return, modifiers: .command)
+                }
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 14)
+            .background(AulaPalette.canvas)
+            .disabled(isLocked)
         }
         .scrollBounceBehavior(.basedOnSize)
         .navigationTitle(SidebarPage.performance.title)
@@ -24,17 +45,17 @@ struct PerformanceView: View {
     private var typingCard: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                CardRow(title: L10n.text("Key response")) {
-                    Picker(L10n.text("Key response"), selection: $model.keyResponseLevel) {
-                        ForEach(1...5, id: \.self) { value in
-                            Text(WirelessAulaLabels.keyResponseTitle(value)).tag(value)
-                        }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
+                CardRow(title: L10n.text("Key response"), icon: "bolt") {
+                    Slider(value: Binding(get: { Double(model.keyResponseLevel) },
+                                          set: { model.keyResponseLevel = Int($0.rounded()) }),
+                           in: 1...5, step: 1) { Text(L10n.text("Key response")) }
+                        .labelsHidden()
+                        .frame(maxWidth: 280)
+                    Text(WirelessAulaLabels.keyResponseTitle(model.keyResponseLevel))
+                        .monospacedDigit()
                 }
                 Divider()
-                CardRow(title: L10n.text("Sleep after")) {
+                CardRow(title: L10n.text("Sleep after"), icon: "moon") {
                     Picker(L10n.text("Sleep after"), selection: $model.sleepTime) {
                         ForEach(0...3, id: \.self) { value in
                             Text(WirelessAulaLabels.sleepTitle(value)).tag(value)
@@ -44,18 +65,6 @@ struct PerformanceView: View {
                     .labelsHidden()
                     .fixedSize()
                 }
-                HStack {
-                    CardFootnote(L10n.text("Changes are sent when you press Apply."))
-                    Spacer()
-                    Button {
-                        model.applyPerformance()
-                    } label: {
-                        Label(L10n.text("Apply"), systemImage: "checkmark")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.return, modifiers: .command)
-                }
-                .padding(.top, 4)
             }
             .disabled(isLocked)
         } label: {

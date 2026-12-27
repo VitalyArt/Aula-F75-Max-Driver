@@ -161,11 +161,11 @@ struct ProfileChip: View {
             .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05))
+                    .fill(isSelected ? AulaPalette.accent.opacity(0.18) : Color.primary.opacity(0.05))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: isSelected ? 1.5 : 1)
+                    .strokeBorder(isSelected ? AulaPalette.accent : Color.clear, lineWidth: 1.5)
             )
         }
         .buttonStyle(.plain)
@@ -248,19 +248,27 @@ struct ProfileSwitcherRow: View {
 
     var body: some View {
         if !store.profiles.isEmpty && model.canConnectKeyboardConfiguration {
-            GroupBox {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 10)], spacing: 10) {
-                    ForEach(store.profiles) { profile in
-                        ProfileChip(profile: profile, isSelected: model.lastPerKeyBrightness == nil &&
-                                    model.lastAppliedLighting == profile.settings) {
-                            model.applyTrayLighting(profile.settings) { store.selectedID = profile.id }
+            Menu {
+                ForEach(store.profiles) { profile in
+                    Button {
+                        model.applyTrayLighting(profile.settings) { store.selectedID = profile.id }
+                    } label: {
+                        if model.lastPerKeyBrightness == nil && model.lastAppliedLighting == profile.settings {
+                            Label(profile.name, systemImage: "checkmark")
+                        } else {
+                            Text(profile.name)
                         }
                     }
                 }
-                .disabled(!model.canAdjustTrayLighting)
             } label: {
-                Label(L10n.text("Apply profile now"), systemImage: "square.stack.3d.up")
+                Text(store.profiles.first(where: {
+                    model.lastPerKeyBrightness == nil && model.lastAppliedLighting == $0.settings
+                })?.name ?? L10n.text("Apply profile now"))
+                .lineLimit(1)
             }
+            .frame(maxWidth: 190)
+            .disabled(!model.canAdjustTrayLighting)
+            .help(L10n.text("Apply profile now"))
         }
     }
 }

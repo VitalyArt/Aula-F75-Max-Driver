@@ -11,11 +11,12 @@ struct DiagnosticsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 DeviceRequirementNote(.usbCable)
-                ResponsiveColumns(breakpoint: 860) {
-                    connectionsCard
-                    keymapCard
-                }
-                logCard
+                Label(model.connectionSummary, systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.system(size: 25, weight: .semibold))
+                    .padding(.vertical, 14)
+                connectionsCard
+                DisclosureGroup(SidebarPage.keymap.title) { keymapCard }
+                DisclosureGroup(SidebarPage.activityLog.title) { logCard }
             }
             .pageColumn()
         }
@@ -43,6 +44,7 @@ struct DiagnosticsView: View {
                     } label: {
                         Label(L10n.text("Rescan"), systemImage: "arrow.clockwise")
                     }
+                    .buttonStyle(IndustrialActionStyle())
                     .help(L10n.text("Manual fallback if macOS HID events or permissions lag behind."))
 
                     Button {

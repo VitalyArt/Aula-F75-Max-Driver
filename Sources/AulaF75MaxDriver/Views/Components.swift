@@ -78,11 +78,13 @@ struct StatusBar: View {
         }
         .buttonStyle(.plain)
         .font(.callout)
-        .foregroundStyle(.secondary)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AulaPalette.panel, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
-/// The operation log as one selectable block of monospaced text that
+/// The operation log as a sequence of selectable messages that
 /// scrolls to the newest line. Callers decide its height.
 struct LogTextView: View {
     let lines: [String]
@@ -95,9 +97,16 @@ struct LogTextView: View {
                         Text(L10n.text("No log entries yet."))
                             .foregroundStyle(.secondary)
                     } else {
-                        Text(lines.joined(separator: "\n"))
-                            .textSelection(.enabled)
-                            .lineSpacing(4)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(lines.indices, id: \.self) { index in
+                                HStack(spacing: 14) {
+                                    Circle().fill(AulaPalette.accent).frame(width: 7, height: 7)
+                                    Text(lines[index]).textSelection(.enabled)
+                                }
+                                .padding(.vertical, 12)
+                                Divider()
+                            }
+                        }
                     }
                 }
                 .font(.system(.caption, design: .monospaced))
@@ -105,7 +114,7 @@ struct LogTextView: View {
                 .padding(10)
                 .id("logContent")
             }
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(alignment: .top) { Divider() }
             .onChange(of: lines.count) { _, _ in
                 proxy.scrollTo("logContent", anchor: .bottom)
             }
@@ -241,19 +250,41 @@ extension View {
     }
 }
 
-/// Cards as soft filled panels with no outline. The system GroupBox draws a
-/// light border that looks like stray lines on a dark window.
+/// Shared surface and interaction colours for all app-owned views.
+enum AulaPalette {
+    static let canvas = Color(red: 0.055, green: 0.039, blue: 0.043)
+    static let panel = Color(red: 0.086, green: 0.067, blue: 0.071)
+    static let accent = Color(red: 1, green: 0.475, blue: 0.106)
+    static let ink = Color(red: 1, green: 0.953, blue: 0.894)
+}
+
+struct IndustrialActionStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .semibold))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .foregroundStyle(enabled ? AulaPalette.canvas : AulaPalette.ink.opacity(0.58))
+            .background(enabled ? AulaPalette.accent : AulaPalette.ink.opacity(0.10),
+                        in: RoundedRectangle(cornerRadius: 7))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
 struct CardGroupBoxStyle: GroupBoxStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             configuration.label
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(AulaPalette.ink)
             configuration.content
         }
-        .padding(14)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -292,13 +323,15 @@ struct ResponsiveColumns<Content: View>: View {
 /// width and leave wide windows half empty.
 struct CardRow<Control: View>: View {
     let title: String
+    var icon: String? = nil
     var detail: String? = nil
     @ViewBuilder let control: Control
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
+            if let icon { Image(systemName: icon).font(.title3).frame(width: 24) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(title).font(.system(size: 16, weight: .medium))
                 if let detail {
                     Text(detail)
                         .font(.caption)

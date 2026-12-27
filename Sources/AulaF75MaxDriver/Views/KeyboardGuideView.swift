@@ -25,21 +25,31 @@ struct KeyboardGuideView: View {
                     Label(L10n.text("guide.mode"), systemImage: "keyboard")
                 }
                 ForEach(KeyboardGuideCatalog.groups) { group in
-                    GroupBox {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(L10n.text(group.note))
-                                .foregroundStyle(group.id == "guide.reset_section" ? Color.orange : Color.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            ForEach(group.entries.filter { $0.mode == "all" || $0.mode == mode }) { entry in
-                                guideRow(entry)
-                                if entry.id != group.entries.last(where: { $0.mode == "all" || $0.mode == mode })?.id {
-                                    Divider()
+                    HStack(spacing: 22) {
+                        GroupBox {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(L10n.text(group.note))
+                                    .foregroundStyle(group.id == "guide.reset_section" ? Color.orange : Color.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                ForEach(group.entries.filter { $0.mode == "all" || $0.mode == mode }) { entry in
+                                    guideRow(entry)
+                                    if entry.id != group.entries.last(where: { $0.mode == "all" || $0.mode == mode })?.id {
+                                        Divider()
+                                    }
                                 }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        } label: {
+                            Label(L10n.text(group.id), systemImage: group.id == "guide.reset_section" ? "exclamationmark.triangle" : "keyboard")
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    } label: {
-                        Label(L10n.text(group.id), systemImage: group.id == "guide.reset_section" ? "exclamationmark.triangle" : "keyboard")
+                        if group.id == KeyboardGuideCatalog.groups.first?.id, let first = group.entries.first {
+                            KeyboardStageView(
+                                settings: LightingSettings(mode: 0, brightness: 1, speed: 1, direction: 0, colorful: false, red: 0, green: 0, blue: 0),
+                                isAnimating: false, selectedKeyIDs: Set(first.keys)
+                            )
+                            .frame(maxHeight: 230)
+                            .frame(maxWidth: .infinity)
+                        }
                     }
                 }
                 Link(L10n.text("guide.manual"), destination: KeyboardGuideCatalog.manualURL)

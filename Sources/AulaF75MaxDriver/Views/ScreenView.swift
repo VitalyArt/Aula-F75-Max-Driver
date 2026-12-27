@@ -15,13 +15,21 @@ struct ScreenView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 DeviceRequirementNote(.usbCable)
-                stage
-                controls
+                ResponsiveColumns(breakpoint: 850, spacing: 24) {
+                    stage
+                    pictureCard.frame(maxWidth: 390)
+                }
             }
             .pageColumn()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 12) {
+                Button { model.syncTime() } label: {
+                    Label(L10n.text("Sync Clock"), systemImage: "clock.arrow.circlepath")
+                }
+                .help(L10n.text("Sets the screen clock to this Mac's time."))
+                .disabled(isLocked)
+                Divider().frame(height: 20)
                 Stepper(L10n.text("Slot") + " · " + String(model.slot), value: $model.slot, in: 1...255)
                     .fixedSize()
                     .disabled(isLocked)
@@ -37,12 +45,12 @@ struct ScreenView: View {
                 } label: {
                     Label(L10n.text("Upload to Keyboard"), systemImage: "display.and.arrow.down")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(IndustrialActionStyle())
                 .disabled(isLocked || model.selectedFile == nil)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 12)
-            .background(.bar)
+            .background(AulaPalette.panel)
         }
         .scrollBounceBehavior(.basedOnSize)
         .navigationTitle(SidebarPage.screen.title)
@@ -75,15 +83,9 @@ struct ScreenView: View {
                 )
                 let current = frames.indices.contains(index) ? frames[index].image : nil
 
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 28) {
-                        previewColumn(frames: frames, index: index, image: current)
-                        keyboard(image: current)
-                    }
-                    VStack(spacing: 20) {
-                        previewColumn(frames: frames, index: index, image: current)
-                        keyboard(image: current)
-                    }
+                VStack(spacing: 12) {
+                    keyboard(image: current)
+                    previewColumn(frames: frames, index: index, image: current)
                 }
             }
             .overlay {
@@ -97,7 +99,7 @@ struct ScreenView: View {
 
     private func previewColumn(frames: [ScreenPreviewFrame], index: Int, image: CGImage?) -> some View {
         VStack(spacing: 12) {
-            ScreenPreviewView(image: image)
+            ScreenPreviewView(image: image, side: 138)
                 .overlay {
                     if model.isPreparingScreenPreview {
                         ProgressView()
@@ -121,7 +123,10 @@ struct ScreenView: View {
             settings: model.lastAppliedLighting ?? Self.idleLighting,
             screenImage: image
         )
-        .frame(minWidth: 320, maxWidth: 520, maxHeight: 220)
+        .aspectRatio(17.1 / 7.4, contentMode: .fit)
+        .frame(minWidth: 320, maxWidth: 520)
+        .scaleEffect(3.35, anchor: .topTrailing)
+        .clipped()
     }
 
     private static let idleLighting = LightingSettings(
@@ -129,13 +134,6 @@ struct ScreenView: View {
     )
 
     // MARK: - Controls
-
-    private var controls: some View {
-        ResponsiveColumns {
-            pictureCard
-            clockCard
-        }
-    }
 
     private var pictureCard: some View {
         GroupBox {
@@ -170,9 +168,9 @@ struct ScreenView: View {
                             Text(mode.title).tag(mode)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                     .labelsHidden()
-                    .fixedSize()
+                    .frame(maxWidth: 164)
                     .disabled(model.isWorking || model.photoCrop != nil)
                 }
                 Divider()
@@ -180,23 +178,6 @@ struct ScreenView: View {
             }
         } label: {
             Label(L10n.text("Picture"), systemImage: "photo")
-        }
-    }
-
-    private var clockCard: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                CardRow(title: L10n.text("Keyboard clock"), detail: L10n.text("Sets the screen clock to this Mac's time.")) {
-                    Button {
-                        model.syncTime()
-                    } label: {
-                        Label(L10n.text("Sync Clock"), systemImage: "clock.arrow.circlepath")
-                    }
-                    .disabled(isLocked)
-                }
-            }
-        } label: {
-            Label(L10n.text("Clock"), systemImage: "clock")
         }
     }
 

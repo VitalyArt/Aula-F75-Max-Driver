@@ -11,6 +11,7 @@ struct AulaF75MaxDriverApp: App {
     var body: some Scene {
         Window("Aula F75 Max Driver", id: "main") {
             ContentView()
+                .onAppear { model.startMonitoring() }
                 .background(MainWindowObserver { appDelegate.observeMainWindow($0) })
                 .safeAreaInset(edge: .top, spacing: 0) { UpdateBanner() }
                 .task {
@@ -47,6 +48,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private weak var mainWindow: NSWindow?
 
     func observeMainWindow(_ window: NSWindow) {
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         guard mainWindow !== window else { return }
         mainWindow = window
         NSApp.setActivationPolicy(.regular)

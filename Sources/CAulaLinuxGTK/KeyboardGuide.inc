@@ -68,6 +68,8 @@ static GtkWidget *guide_row(const GuideEntry *entry) {
     return row;
 }
 
+static void draw_guide_example(GtkDrawingArea *, cairo_t *, int, int, gpointer);
+
 static void guide_rebuild(GtkDropDown *picker, GParamSpec *spec, gpointer data) {
     (void)spec;
     GtkWidget *content = data;
@@ -87,11 +89,37 @@ static void guide_rebuild(GtkDropDown *picker, GParamSpec *spec, gpointer data) 
             gtk_box_append(GTK_BOX(body), guide_row(entry));
             has_row = TRUE;
         }
-        gtk_box_append(GTK_BOX(content), panel);
+        if (i == 0) {
+            GtkWidget *pair = wrapping_flow(2, 14);
+            GtkWidget *example = gtk_drawing_area_new();
+            gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(example), 245);
+            gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(example), draw_guide_example, NULL, NULL);
+            gtk_flow_box_insert(GTK_FLOW_BOX(pair),panel,-1);
+            gtk_flow_box_insert(GTK_FLOW_BOX(pair),example,-1);
+            gtk_box_append(GTK_BOX(content),pair);
+        } else gtk_box_append(GTK_BOX(content), panel);
     }
     GtkWidget *link = gtk_link_button_new_with_label(GUIDE_MANUAL_URL, L("guide.manual"));
     gtk_widget_set_halign(link, GTK_ALIGN_START);
     gtk_box_append(GTK_BOX(content), link);
+}
+
+// The example follows the first connection shortcut in the shared catalogue.
+static void draw_guide_example(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data) {
+    (void)area;
+    (void)data;
+    const GuideEntry *entry = guide_groups[0].entries;
+    stage_transform(cr, width, height);
+    paint_case(cr);
+    paint_caps(cr, TRUE);
+    for (int i = 0; i < preview_key_count; ++i) {
+        PreviewKey k = preview_keys[i];
+        if (g_strcmp0(entry->first, k.label) && g_strcmp0(entry->second, k.label)) continue;
+        rounded(cr, k.x+.625, k.y+.575, k.w-.15, k.h-.15, .13);
+        cairo_set_source_rgb(cr, 1, .475, .106);
+        cairo_set_line_width(cr, .085);
+        cairo_stroke(cr);
+    }
 }
 
 static void create_keyboard_guide(GtkWidget *page) {
