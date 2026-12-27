@@ -96,6 +96,36 @@ jobs:
           path: build/app-${{ matrix.arch }}.deb
           if-no-files-found: error
 
+  linux-install-test:
+    name: Ubuntu 24.04 DEB installation
+    needs: linux-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Linux DEB
+        uses: actions/download-artifact@v4
+        with:
+          name: aula-f75-max-driver-linux-amd64
+          path: build
+
+      - name: Install DEB and open application in clean Ubuntu 24.04
+        run: |
+          mkdir -p build/install-report
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/build/install-report:/reports" \
+            ubuntu:24.04 bash /src/Tests/Packaging/check_deb_install.sh \
+            /src/build/app-amd64.deb /reports
+
+      - name: Upload installation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aula-f75-max-driver-linux-install-report
+          path: build/install-report
+          if-no-files-found: warn
+
   android-build:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     name: Android APK
@@ -156,6 +186,7 @@ jobs:
     needs:
       - macos-dmg
       - linux-build
+      - linux-install-test
       - android-build
     runs-on: ubuntu-latest
     permissions:
