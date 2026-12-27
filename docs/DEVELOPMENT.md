@@ -25,16 +25,16 @@ Test Launch at Login from the packaged app: it uses ServiceManagement and depend
 
 ### Linux
 
-Build on Linux with Swift 6, GTK4, hidapi, and pkg-config. Ubuntu dependencies:
+Build on Linux with Swift 6, GTK4, giflib, hidapi, PulseAudio, and pkg-config. Ubuntu dependencies:
 
 ```sh
-sudo apt install libgtk-4-dev libhidapi-dev libpulse-dev pkg-config
+sudo apt install libgtk-4-dev libgif-dev libhidapi-dev libpulse-dev pkg-config
 ```
 
 Fedora dependencies for source builds:
 
 ```sh
-sudo dnf install gtk4-devel hidapi-devel pkgconf-pkg-config
+sudo dnf install gtk4-devel giflib-devel hidapi-devel pulseaudio-libs-devel pkgconf-pkg-config
 ```
 
 ```sh
@@ -44,6 +44,11 @@ make linux-run
 ```
 
 The udev installation requires administrator access. Replug the keyboard and receiver afterward. The rule is maintained in [packaging/linux](../packaging/linux/60-aula-f75-max.rules).
+
+GIF import uses giflib directly so frame counts and delays do not depend on the
+system GdkPixbuf animation backend. The decoder reads one set of frames, including
+repeated frames, up to the keyboard's limit of 255. Input canvases are limited to
+8192 pixels per side and 16 megapixels. Other still images use GdkPixbuf.
 
 `make linux-deb` builds a Debian/Ubuntu installer in `build/` for the host architecture (amd64 or arm64). ARM64 packages must be built on an ARM64 Linux host with the ARM64 Swift toolchain. CI runs native builds and tests on both Ubuntu 24.04 architectures. It installs the launcher, desktop entry, icon, required Swift runtime libraries, and udev rule. See [the packaging script](../scripts/linux/linux-deb.sh) for packaging dependencies and architecture handling.
 

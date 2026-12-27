@@ -1,0 +1,5 @@
+module CGIF [system] {
+    header "gif_shim.h"
+    link "gif"
+    export *
+}
