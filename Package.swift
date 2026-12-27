@@ -61,6 +61,10 @@ targets.append(contentsOf: [
         ]
     ),
     .systemLibrary(
+        name: "CGIF",
+        providers: [.apt(["libgif-dev"]), .yum(["giflib-devel"])]
+    ),
+    .systemLibrary(
         name: "CGTK4",
         pkgConfig: "gtk4",
         providers: [
@@ -75,8 +79,9 @@ targets.append(contentsOf: [
     ),
     .target(
         name: "CAulaLinuxGTK",
-        dependencies: ["CGTK4", "CPulse"],
-        publicHeadersPath: "include"
+        dependencies: ["CGTK4", "CPulse", "CGIF"],
+        publicHeadersPath: "include",
+        linkerSettings: [.linkedLibrary("gif")]
     ),
     .target(
         name: "AulaLinuxHID",
