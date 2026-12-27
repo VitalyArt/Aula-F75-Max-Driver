@@ -52,6 +52,21 @@ repeated frames, up to the keyboard's limit of 255. Input canvases are limited t
 
 `make linux-deb` builds a Debian/Ubuntu installer in `build/` for the host architecture (amd64 or arm64). ARM64 packages must be built on an ARM64 Linux host with the ARM64 Swift toolchain. CI runs native builds and tests on both Ubuntu 24.04 architectures. It installs the launcher, desktop entry, icon, required Swift runtime libraries, and udev rule. See [the packaging script](../scripts/linux/linux-deb.sh) for packaging dependencies and architecture handling.
 
+To check installation dependencies and GTK startup in a fresh Ubuntu 24.04
+container, use a DEB built on Ubuntu 24.04 and run:
+
+```sh
+docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 \
+    bash /src/Tests/Packaging/check_deb_install.sh /src/build/app-amd64.deb
+```
+
+The check installs the DEB through apt before adding virtual-display test tools,
+checks shared libraries, and opens the installed app as an ordinary user. The
+package declares libcurl as well as the GUI/HID/audio dependencies because the
+bundled Swift FoundationNetworking library needs `libcurl.so.4`.
+CI runs this check on the amd64 build and retains the installation and startup
+logs as an artifact. Releases wait for the installation check to pass.
+
 #### Linux system battery indicator
 
 Install the DEB to test the optional system integration. Installing only the HID udev rules lets the app read the receiver but does not install the battery service. The package build also uses a C compiler, Linux UHID headers, and libsystemd.so.0.

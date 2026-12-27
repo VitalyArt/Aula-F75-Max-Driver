@@ -63,6 +63,26 @@ the C decoder and actual RGB565 encoding, not a complete Swift build.
 The decoder also passed the fixtures and supplied sample under AddressSanitizer
 and UndefinedBehaviorSanitizer.
 
+## Clean DEB installation follow-up
+
+The amd64 DEB from CI run `52103251782`, version `0.1.0+dev.98c55419`, was
+installed into a fresh `ubuntu:24.04` container using `apt-get install` without
+preinstalling application libraries. Apt configured the declared dependencies,
+but the application failed to start because `libcurl.so.4` was missing.
+The bundled Swift FoundationNetworking library requires it.
+
+The package dependency list now includes `libcurl4t64 | libcurl4`. The same CI
+binary was repackaged with only this dependency correction and installed into a
+second fresh Ubuntu 24.04 container. Apt installed libcurl automatically;
+`apt-get check`, `dpkg --audit`, and the shared-library check passed. After adding
+virtual-display test tools, the installed launcher opened its 1100×840 GTK window
+as an ordinary user and remained running until the test stopped it. No USB device
+or host display was passed to the container.
+
+`Tests/Packaging/check_deb_install.sh` provides a repeatable container check.
+The original downloaded CI artifact still lacks libcurl in its metadata; a new
+DEB build is required to distribute the correction.
+
 ## Remaining hardware validation
 
 USB upload and playback on a physical Aula F75 Max were not tested. The existing
