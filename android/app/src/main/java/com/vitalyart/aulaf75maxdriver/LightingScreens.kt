@@ -3,6 +3,7 @@ package com.vitalyart.aulaf75maxdriver
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -22,12 +23,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlin.math.floor
 
 private val idleLighting = LightingSettings(
     mode = 7, brightness = 2, speed = 2, colorful = false, color = 0xFFFFFF
@@ -40,12 +40,21 @@ internal fun HomeScreen(
     onOpenLighting: () -> Unit,
     onOpenDisplay: () -> Unit
 ) {
-    ScreenColumn {
+    val compactHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+    ScreenColumn(footer = {
+        AulaButton(stringResource(R.string.lighting) + " →", onOpenLighting, Modifier.fillMaxWidth(), action = AulaAction.PRIMARY)
+    }) {
         StagePanel {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxWidth()
+                    .background(Brush.radialGradient(listOf(androidx.compose.ui.graphics.Color(0xFF392219),
+                        MaterialTheme.colorScheme.background)))
+                    .padding(vertical = if (compactHeight) 2.dp else 20.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 KeyboardStage(
                     state.lastAppliedLighting ?: idleLighting,
-                    modifier = Modifier.widthIn(max = 760.dp)
+                    modifier = Modifier.widthIn(max = if (compactHeight) 405.dp else 760.dp)
                 )
             }
             Row(
@@ -53,7 +62,6 @@ internal fun HomeScreen(
                 verticalAlignment = Alignment.Top
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact)) {
-                    Text("Aula F75 Max", style = MaterialTheme.typography.titleLarge, color = StageForeground)
                     ConnectionStatus(R.string.wired, state.isWiredConnected)
                     ConnectionStatus(R.string.receiver, state.isReceiverConnected)
                 }
@@ -85,6 +93,8 @@ internal fun HomeScreen(
             }
         }
         ProfilesPanel(state, model, compact = true)
+        LevelSlider(R.string.brightness, state.rgbBrightness, model::setRgbBrightness)
+        HorizontalDivider()
         Row(
             Modifier.height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline)
@@ -93,7 +103,6 @@ internal fun HomeScreen(
                 R.string.sync_clock, Icons.Outlined.Schedule, model::syncTime, Modifier.weight(1f),
                 enabled = state.isWiredConnected && state.wiredPermissionGranted && !state.isWorking
             )
-            HomeShortcut(R.string.lighting, Icons.Outlined.AutoAwesome, onOpenLighting, Modifier.weight(1f))
             HomeShortcut(R.string.tab_display, Icons.Outlined.Image, onOpenDisplay, Modifier.weight(1f))
         }
     }
@@ -124,10 +133,10 @@ private fun HomeShortcut(
         modifier = modifier.fillMaxHeight(),
         enabled = enabled,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer
+        color = MaterialTheme.colorScheme.background
     ) {
         Column(
-            Modifier.fillMaxHeight().heightIn(min = 88.dp).padding(AulaSpacing.inline),
+            Modifier.fillMaxHeight().heightIn(min = 64.dp).padding(AulaSpacing.inline),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AulaSpacing.inline, Alignment.CenterVertically)
         ) {
@@ -147,7 +156,14 @@ private fun HomeShortcut(
 internal fun EffectStrip(state: AulaUiState, onSelected: (Int) -> Unit) {
     val scroll = rememberLazyListState(initialFirstVisibleItemIndex = state.rgbMode.coerceIn(0, 19))
     Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.inline)) {
-        Text(stringResource(R.string.lighting_effect), style = MaterialTheme.typography.labelLarge, color = StageSecondary)
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Outlined.AutoAwesome, null)
+            Text(stringResource(R.string.lighting_effect), Modifier.weight(1f).padding(start = 10.dp),
+                textAlign = TextAlign.Start, color = StageForeground, style = MaterialTheme.typography.titleMedium)
+            Text(rgbModeLabel(state.rgbMode) + if (expanded) "  ▴" else "  ▾", color = StageForeground)
+        }
+        if (!expanded) return@Column
         LazyRow(state = scroll, horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline)) {
             items(20) { mode ->
                 val active = mode == state.rgbMode
@@ -192,21 +208,27 @@ internal fun ProfilesPanel(state: AulaUiState, model: AulaViewModel, compact: Bo
     var name by remember { mutableStateOf("") }
     val selected = state.profiles.find { it.id == state.selectedProfileId }
     SectionCard {
-        Text(stringResource(R.string.lighting_profiles), style = MaterialTheme.typography.titleLarge)
-        if (state.profiles.isEmpty()) Text(stringResource(R.string.profiles_empty))
         if (compact && state.profiles.isNotEmpty()) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val gap = AulaSpacing.inline
-                val columns = floor((maxWidth + gap) / (96.dp + gap)).toInt().coerceIn(1, state.profiles.size)
-                val tileWidth = (maxWidth - gap * (columns - 1)) / columns
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    items(state.profiles, key = { it.id }) { profile ->
-                        ProfileTile(profile, profile.id == state.selectedProfileId, Modifier.width(tileWidth), compact = true) {
+            var expanded by remember { mutableStateOf(false) }
+            Box {
+                TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.lighting_profiles), Modifier.weight(1f), textAlign = TextAlign.Start)
+                    Text(selected?.name ?: "—", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 160.dp))
+                    Text("  ▾")
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    state.profiles.forEach { profile ->
+                        DropdownMenuItem(text = { Text(profile.name) }, onClick = {
+                            expanded = false
                             if (state.hasUnsavedLighting) pending = profile else model.selectProfile(profile)
-                        }
+                        })
                     }
                 }
             }
+        } else {
+            Text(stringResource(R.string.lighting_profiles), style = MaterialTheme.typography.titleLarge)
+            if (state.profiles.isEmpty()) Text(stringResource(R.string.profiles_empty))
         }
         if (!compact) {
             if (state.profiles.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.inline)) {
@@ -266,7 +288,6 @@ private fun ProfileTile(
     profile: LightingProfile,
     active: Boolean,
     modifier: Modifier,
-    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
@@ -277,55 +298,22 @@ private fun ProfileTile(
         modifier = modifier.semantics { this.selected = active }
     ) {
         val labelStyle = MaterialTheme.typography.labelLarge
-        if (compact) {
-            val labelHeight = with(LocalDensity.current) { labelStyle.lineHeight.toDp() } * 2
-            Box {
-                Column(
-                    Modifier.fillMaxWidth().padding(AulaSpacing.inline),
-                    verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    EffectSwatch(profile.settings, Modifier.size(width = 32.dp, height = 22.dp))
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = labelHeight),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            profile.name,
-                            style = labelStyle,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                if (active) {
-                    Icon(
-                        Icons.Outlined.Check,
-                        contentDescription = null,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(AulaSpacing.inline).size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        } else {
-            Row(
-                Modifier.heightIn(min = 48.dp).padding(AulaSpacing.inline),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline)
-            ) {
-                EffectSwatch(profile.settings, Modifier.size(width = 32.dp, height = 22.dp))
-                Text(
-                    profile.name,
-                    Modifier.weight(1f),
-                    style = labelStyle,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) {
-                    if (active) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                }
+        Row(
+            Modifier.heightIn(min = 48.dp).padding(AulaSpacing.inline),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline)
+        ) {
+            EffectSwatch(profile.settings, Modifier.size(width = 32.dp, height = 22.dp))
+            Text(
+                profile.name,
+                Modifier.weight(1f),
+                style = labelStyle,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) {
+                if (active) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             }
         }
     }

@@ -100,15 +100,27 @@ struct UpdatesCard: View {
     @EnvironmentObject private var model: AppViewModel
     @ObservedObject private var updates = UpdateStore.shared
     var body: some View {
-        GroupBox {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
             VStack(alignment: .leading, spacing: 12) {
                 Text("\(L10n.text("Current version")): \(updates.version)").font(.callout).foregroundStyle(.secondary)
-                Picker(L10n.text("Update channel"), selection: $updates.channel) {
+                CardRow(title: L10n.text("Updates"), icon: "arrow.triangle.2.circlepath") {
+                    Button(L10n.text("Check now")) { updates.check() }
+                        .buttonStyle(IndustrialActionStyle())
+                        .disabled(updates.checking || updates.installing)
+                }
+                Divider()
+                CardRow(title: L10n.text("Update channel"), icon: "shippingbox") {
+                    Picker(L10n.text("Update channel"), selection: $updates.channel) {
                     Text("Stable").tag(UpdateChannel.stable)
                     Text("Alpha").tag(UpdateChannel.alpha)
-                }.pickerStyle(.segmented).disabled(updates.installing)
+                    }.labelsHidden().frame(width: 150).disabled(updates.installing)
+                }
                 Text(L10n.text(updates.channel == .stable ? "Stable releases only." : "Stable and preview releases, including beta and RC. May be unstable.")).font(.caption).foregroundStyle(.secondary)
-                Toggle(L10n.text("Automatically check for updates"), isOn: $updates.automatic)
+                CardRow(title: L10n.text("Automatically check for updates"), icon: "clock") {
+                    Toggle(L10n.text("Automatically check for updates"), isOn: $updates.automatic)
+                        .labelsHidden().toggleStyle(.switch)
+                }
                 Divider()
                 if updates.checking { ProgressView(L10n.text("Checking for updates…")) }
                 if let error = updates.error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
@@ -116,16 +128,15 @@ struct UpdatesCard: View {
                     Label(release.tag_name, systemImage: "arrow.down.circle.fill").font(.headline)
                     if release.prerelease || (release.version?.stage ?? 3) < 3 { Text(L10n.text("Pre-release")).font(.caption).foregroundStyle(.orange) }
                     HStack {
-                        Button(updates.actionTitle) { updates.install { !model.isWorking } }.buttonStyle(.borderedProminent).disabled(model.isWorking || updates.installing || updates.checking)
+                        Button(updates.actionTitle) { updates.install { !model.isWorking } }.buttonStyle(IndustrialActionStyle()).disabled(model.isWorking || updates.installing || updates.checking)
                         if let url = AppRelease.trustedURL(release.html_url) { Link(L10n.text("What’s new"), destination: url) }
                     }
                     if !updates.supportsInstallation { Text(L10n.text("This release does not support in-app installation.")).font(.caption).foregroundStyle(.secondary) }
                     if updates.installing { ProgressView(L10n.text("Downloading update…")) }
                 } else if updates.lastCheck != nil && updates.error == nil && !updates.checking { Label(L10n.text("You’re up to date"), systemImage: "checkmark.circle") }
                 if let date = updates.lastCheck { Text("\(L10n.text("Last checked")): \(date.formatted())").font(.caption).foregroundStyle(.secondary) }
-                Button(L10n.text("Check now")) { updates.check() }.disabled(updates.checking || updates.installing)
             }.frame(maxWidth: .infinity, alignment: .leading)
-        } label: { Label(L10n.text("Updates"), systemImage: "arrow.triangle.2.circlepath") }
+        }
     }
 }
 

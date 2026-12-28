@@ -7,6 +7,8 @@ struct ActivityLogView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            LogTextView(lines: model.logLines)
+            Divider()
             HStack {
                 Text(L10n.format("%d entries", model.logLines.count))
                     .font(.callout)
@@ -17,11 +19,11 @@ struct ActivityLogView: View {
                 } label: {
                     Label(L10n.text("Copy Log"), systemImage: "doc.on.doc")
                 }
+                .buttonStyle(IndustrialActionStyle())
                 .help(L10n.text("Copy the whole log to the clipboard"))
                 .disabled(model.logLines.isEmpty)
             }
 
-            LogTextView(lines: model.logLines)
         }
         .padding(.horizontal, PageLayout.horizontalInset)
         .padding(.top, 8)

@@ -18,16 +18,30 @@ fun UpdatesCard(model: UpdatesViewModel) {
     val install by model.installer.state.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
     SectionCard {
-        Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact)) {
-            Text(stringResource(R.string.update_title), style = MaterialTheme.typography.titleLarge)
-            Text("${stringResource(R.string.update_current)}: ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.update_title), style = MaterialTheme.typography.titleMedium)
+                Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall)
+            }
+            AulaButton(stringResource(R.string.update_check), model::check,
+                enabled = !s.checking, action = AulaAction.PRIMARY)
         }
-        AulaChoices(
-            options = listOf(false, true),
-            selected = s.alpha,
-            onSelect = { if (it != s.alpha) model.setChannel(it) },
-            label = { if (it) "Alpha" else "Stable" }
-        )
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.update_channel), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Box {
+                var expanded by remember { mutableStateOf(false) }
+                TextButton(onClick = { expanded = true }) { Text(if (s.alpha) "Alpha  ▾" else "Stable  ▾") }
+                DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                    listOf(false, true).forEach { alpha ->
+                        DropdownMenuItem(text = { Text(if (alpha) "Alpha" else "Stable") }, onClick = {
+                            expanded = false
+                            if (alpha != s.alpha) model.setChannel(alpha)
+                        })
+                    }
+                }
+            }
+        }
         Text(stringResource(if (s.alpha) R.string.update_alpha else R.string.update_stable), style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.update_auto), modifier = Modifier.weight(1f))
@@ -62,7 +76,6 @@ fun UpdatesCard(model: UpdatesViewModel) {
             s.checked > 0 -> Text(stringResource(R.string.update_latest))
         }
         if (s.checked > 0) Text("${stringResource(R.string.update_checked)}: ${DateFormat.getDateTimeInstance().format(Date(s.checked))}", style = MaterialTheme.typography.bodySmall)
-        AulaButton(stringResource(R.string.update_check), model::check, Modifier.fillMaxWidth(), enabled = !s.checking)
     }
 }
 

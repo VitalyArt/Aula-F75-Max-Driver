@@ -8,25 +8,26 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                generalCard
+                UpdatesCard()
                 DeviceRequirementNote(.usbCable)
-                ResponsiveColumns {
-                    VStack(spacing: 16) {
-                        generalCard
-                        UpdatesCard()
-                    }
-                    dangerCard
-                }
             }
             .pageColumn()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            dangerCard
+                .padding(.horizontal, 28)
+                .background(AulaPalette.canvas)
         }
         .scrollBounceBehavior(.basedOnSize)
         .navigationTitle(SidebarPage.settings.title)
     }
 
     private var generalCard: some View {
-        GroupBox {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
             VStack(alignment: .leading, spacing: 8) {
-                CardRow(title: L10n.text("Language")) {
+                CardRow(title: L10n.text("Language"), icon: "globe") {
                     Picker(L10n.text("Language"), selection: languageBinding) {
                         ForEach(model.sortedAvailableLanguages) { language in
                             Text("\(language.flag)  \(displayName(for: language))")
@@ -38,7 +39,7 @@ struct SettingsView: View {
                 }
                 Divider()
                 CardRow(
-                    title: L10n.text("Launch at Login"),
+                    title: L10n.text("Launch at Login"), icon: "desktopcomputer",
                     detail: L10n.text("Opens the app when you log in. Works without the keyboard connected.")
                 ) {
                     Toggle(L10n.text("Launch at Login"), isOn: launchAtLoginBinding)
@@ -47,8 +48,6 @@ struct SettingsView: View {
                 }
             }
             .disabled(model.isWorking)
-        } label: {
-            Label(L10n.text("General"), systemImage: "gearshape")
         }
     }
 

@@ -24,7 +24,9 @@ struct LightingView: View {
                 case .effects:
                     DeviceRequirementNote(.keyboardConfiguration)
                     stage
-                    controls
+                    DisclosureGroup(L10n.text("Direction") + " · " + L10n.text("Colour")) {
+                        controls.padding(.top, 10)
+                    }
                     ProfilesPanel()
                 case .perKey:
                     PerKeyLightingView()
@@ -39,15 +41,15 @@ struct LightingView: View {
                 actionRow
                     .padding(.horizontal, 28)
                     .padding(.vertical, 12)
-                    .background(.bar)
+                    .background(AulaPalette.panel)
             } else if section == .perKey {
                 Button(L10n.text("Apply to Keyboard")) { model.applyPerKeyColors() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(IndustrialActionStyle())
                     .disabled(!model.canConnectKeyboardConfiguration || model.isWorking)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 28)
                     .padding(.vertical, 12)
-                    .background(.bar)
+                    .background(AulaPalette.panel)
             }
         }
         .onChange(of: section) { _, _ in model.operationResult = nil }
@@ -82,7 +84,7 @@ struct LightingView: View {
                 }
 
                 KeyboardStageView(settings: model.lightingSettings)
-                    .frame(maxHeight: 280)
+                    .frame(maxHeight: 355)
             }
         }
     }
@@ -114,39 +116,29 @@ struct LightingView: View {
     // MARK: - Controls
 
     private var controls: some View {
-        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-            GridRow {
-                ControlCard(title: L10n.text("Brightness"), systemImage: "sun.max") {
-                    numberPicker(selection: $model.rgbBrightness)
+        VStack(alignment: .leading, spacing: 12) {
+            ControlCard(title: L10n.text("Direction"), systemImage: "arrow.left.and.right") {
+                Picker(L10n.text("Direction"), selection: $model.rgbDirection) {
+                    ForEach(0...3, id: \.self) { value in
+                        Text(WirelessAulaLabels.directionTitle(value)).tag(value)
+                    }
                 }
-                ControlCard(title: L10n.text("Speed"), systemImage: "gauge.with.dots.needle.33percent") {
-                    numberPicker(selection: $model.rgbSpeed)
-                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
-            GridRow {
-                ControlCard(title: L10n.text("Direction"), systemImage: "arrow.left.and.right") {
-                    Picker(L10n.text("Direction"), selection: $model.rgbDirection) {
-                        ForEach(0...3, id: \.self) { value in
-                            Text(WirelessAulaLabels.directionTitle(value)).tag(value)
-                        }
+            ControlCard(title: L10n.text("Colour"), systemImage: "paintpalette") {
+                HStack {
+                    Picker(L10n.text("Colour"), selection: $model.rgbColorful) {
+                        Text(L10n.text("Rainbow")).tag(true)
+                        Text(L10n.text("Single colour")).tag(false)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                }
-                ControlCard(title: L10n.text("Colour"), systemImage: "paintpalette") {
-                    HStack {
-                        Picker(L10n.text("Colour"), selection: $model.rgbColorful) {
-                            Text(L10n.text("Rainbow")).tag(true)
-                            Text(L10n.text("Single colour")).tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
 
-                        ColorPicker(L10n.text("Pick a colour"), selection: $model.rgbColor, supportsOpacity: false)
-                            .labelsHidden()
-                            .disabled(model.rgbColorful)
-                            .opacity(model.rgbColorful ? 0.4 : 1)
-                    }
+                    ColorPicker(L10n.text("Pick a colour"), selection: $model.rgbColor, supportsOpacity: false)
+                        .labelsHidden()
+                        .disabled(model.rgbColorful)
+                        .opacity(model.rgbColorful ? 0.4 : 1)
                 }
             }
         }
@@ -154,22 +146,25 @@ struct LightingView: View {
         .disabled(model.isWorking)
     }
 
-    private func numberPicker(selection: Binding<Int>) -> some View {
-        Picker("", selection: selection) {
-            ForEach(1...5, id: \.self) { value in
-                Text("\(value)").tag(value)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+    private func level(_ title: String, _ value: Binding<Int>) -> some View {
+        Slider(value: Binding(get: { Double(value.wrappedValue) },
+                              set: { value.wrappedValue = Int($0.rounded()) }),
+               in: 1...5, step: 1) { Text(L10n.text(title)) }
+            .frame(minWidth: 100)
+            .disabled(model.isWorking)
     }
 
     private var actionRow: some View {
         HStack {
-            Text(L10n.text(model.hasUnappliedLighting ? "Preview · not applied" : "Last sent"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
+            Menu(WirelessAulaLabels.rgbModeTitle(model.rgbMode)) {
+                ForEach(WirelessAulaLabels.rgbModes) { mode in
+                    Button(mode.title) { model.rgbMode = mode.id }
+                }
+            }
+            .frame(maxWidth: 140)
+            .disabled(model.isWorking)
+            level("Brightness", $model.rgbBrightness)
+            level("Speed", $model.rgbSpeed)
             Button(L10n.text("Revert")) {
                 if let applied = model.lastAppliedLighting {
                     model.loadLighting(applied)
@@ -180,9 +175,10 @@ struct LightingView: View {
             Button {
                 model.applyRGB()
             } label: {
-                Label(L10n.text("Apply to Keyboard"), systemImage: "sparkles")
+                Text(L10n.text("Apply"))
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(IndustrialActionStyle())
+            .help(L10n.text("Apply to Keyboard"))
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(model.isWorking || !model.canConnectKeyboardConfiguration)
         }
@@ -222,7 +218,7 @@ private struct EffectTile: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(isSelected ? Color.accentColor : .white.opacity(0.1), lineWidth: isSelected ? 2 : 1)
+                            .strokeBorder(isSelected ? AulaPalette.accent : .clear, lineWidth: isSelected ? 2 : 1)
                     )
                 Text(title)
                     .font(.caption)

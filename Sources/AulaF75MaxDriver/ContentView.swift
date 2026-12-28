@@ -2,13 +2,6 @@ import AppKit
 import AulaCore
 import SwiftUI
 
-/// The app window: a translucent sidebar of pages on the left, the selected
-/// page on the right, and contextual feedback after an operation.
-///
-/// This is a custom two-column layout rather than `NavigationSplitView`.
-/// The system split view draws a light divider and a line under the title bar
-/// that cannot be restyled; laying the columns out ourselves gives a clean,
-/// line-free window like premium peripheral apps.
 struct ContentView: View {
     @EnvironmentObject private var model: AppViewModel
     @State private var selection: SidebarPage? = .home
@@ -18,7 +11,13 @@ struct ContentView: View {
     @State private var layer = KeymapLayer.base
     @State private var keyID = "Q"
 
-    private let sidebarWidth: CGFloat = 220
+    private let sidebarWidth: CGFloat = 62
+    @State private var tilt = 1.0
+
+    init(initialPage: SidebarPage = .home) {
+        _selection = State(initialValue: initialPage)
+        _tilt = State(initialValue: initialPage == .home || initialPage == .lighting ? 1 : 0)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -26,15 +25,22 @@ struct ContentView: View {
                 .frame(width: sidebarWidth)
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .windowBackgroundColor))
+                .background(AulaPalette.canvas)
         }
         .frame(minWidth: 820, minHeight: 560)
+        .foregroundStyle(AulaPalette.ink)
+        .environment(\.keyboardTilt, tilt)
+        .onChange(of: selection) { _, page in
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.38)) {
+                tilt = page == .home || page == .lighting ? 1 : 0
+            }
+        }
         .groupBoxStyle(CardGroupBoxStyle())
+        .preferredColorScheme(.dark)
+        .tint(AulaPalette.accent)
+        .environment(\.defaultMinListRowHeight, 36)
         .background { pageShortcuts }
         .onChange(of: selection) { _, _ in model.operationResult = nil }
-        .onAppear {
-            model.startMonitoring()
-        }
     }
 
     // MARK: - Sidebar
@@ -44,70 +50,28 @@ struct ContentView: View {
             // Room for the window's close/minimise/zoom buttons.
             Color.clear.frame(height: 40)
 
-            sidebarHeader
-
-            List(selection: Binding<SidebarPage?>(
-                get: { currentPage.sidebarItem },
-                set: { if let page = $0 { selection = page } }
-            )) {
-                Section {
-                    ForEach(SidebarPage.mainPages) { page in
-                        sidebarRow(page)
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(SidebarPage.mainPages + [.settings] + SidebarPage.helpPages) { page in
+                        Button { selection = page } label: {
+                            Image(systemName: page.systemImage)
+                                .font(.system(size: 17))
+                                .frame(width: sidebarWidth, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(currentPage == page ? AulaPalette.accent : AulaPalette.ink)
+                        .overlay(alignment: .leading) {
+                            if currentPage == page { AulaPalette.accent.frame(width: 3, height: 32) }
+                        }
+                        .accessibilityLabel(page.title)
+                        .accessibilityAddTraits(currentPage == page ? .isSelected : [])
+                        .help("\(page.title)  ⌘\((SidebarPage.allCases.firstIndex(of: page) ?? 0) + 1)")
                     }
                 }
-
-                Section {
-                    sidebarRow(.settings)
-                    sidebarRow(.guide)
-                }
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            // L10n strings are not observable, so a language change would not
-            // redraw these labels on its own; a new id forces a redraw.
-            .id(model.selectedLanguageCode)
-
-            sidebarFooter
         }
-        .background(SidebarMaterial().ignoresSafeArea())
-    }
-
-    private func sidebarRow(_ page: SidebarPage) -> some View {
-        Label(page.sidebarTitle, systemImage: page.systemImage)
-            .help("\(page.sidebarTitle)  ⌘\((SidebarPage.allCases.firstIndex(of: page) ?? 0) + 1)")
-            .tag(page)
-    }
-
-    private var sidebarHeader: some View {
-        HStack(spacing: 10) {
-            Image(nsImage: NSApplication.shared.applicationIconImage)
-                .resizable()
-                .frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Aula F75 Max")
-                    .font(.headline)
-                Text(L10n.text("Keyboard Control"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 18)
-        .padding(.bottom, 8)
-    }
-
-    private var sidebarFooter: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let mode = model.reactiveMode {
-                Text(L10n.format("Reactive: %@", mode.title))
-                Button(L10n.text("Stop")) { Task { await model.stopReactiveLighting() } }
-            }
-            Label(model.connectionSummary, systemImage: "keyboard")
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .background(AulaPalette.panel.ignoresSafeArea())
     }
 
     /// Invisible buttons that give each page a numbered shortcut.
@@ -130,23 +94,28 @@ struct ContentView: View {
 
     private var detail: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(currentPage.sidebarItem.sidebarTitle)
-                .font(.system(size: 26, weight: .bold))
-                .padding(.horizontal, 28)
-                .padding(.bottom, 6)
-                .frame(height: 56, alignment: .bottomLeading)
-                .accessibilityAddTraits(.isHeader)
-
-            if currentPage.sidebarItem == .guide {
-                Picker(L10n.text("Help"), selection: $selection) {
-                    ForEach(SidebarPage.helpPages) { page in
-                        Text(page.title).tag(Optional(page))
-                    }
+            HStack(spacing: 14) {
+                Text(currentPage == .home ? "A  U  L  A" : "A  U  L  A    /    F75 Max")
+                    .font(.headline)
+                Spacer()
+                if let mode = model.reactiveMode {
+                    Text(mode.title)
+                    Button(L10n.text("Stop")) { Task { await model.stopReactiveLighting() } }
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 28)
+                Label(model.connectionSummary, systemImage: "keyboard")
+                Divider().frame(height: 16)
+                Text(model.displayedBatteryText).monospacedDigit()
             }
+            .padding(.horizontal, 28)
+            .padding(.top, 12)
+            if currentPage != .home {
+                Text(currentPage.title)
+                    .font(.system(size: 36, weight: .bold))
+                    .padding(.horizontal, 28)
+                    .padding(.top, 8)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
             page(for: currentPage)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -178,17 +147,4 @@ struct ContentView: View {
         case .keymap: KeymapView(layer: $layer, keyID: $keyID)
         }
     }
-}
-
-/// The translucent macOS sidebar material (the blurred desktop shows through).
-private struct SidebarMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .sidebar
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }

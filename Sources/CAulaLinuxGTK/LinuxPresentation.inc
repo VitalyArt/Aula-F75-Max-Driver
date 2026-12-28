@@ -70,10 +70,25 @@ static void gradient_fill(cairo_t *cr, double y, double height, double top, doub
 
 /* Shared sculpted cap geometry for Home and the offline guide. */
 static void paint_keycap(cairo_t *cr, double x, double y, double w, double h, double unit, gboolean light, double lift) {
-    rounded(cr, x, y, w, h, unit*.13);
-    gradient_fill(cr, y, h, light ? .66 : .13+lift, light ? .5 : .07+lift);
-    rounded(cr, x+unit*.09, y+unit*.05, w-unit*.18, h-unit*.2, unit*.1);
-    gradient_fill(cr, y+unit*.05, h-unit*.2, light ? .86 : .24+lift, light ? .74 : .17+lift);
+    double tone = (light ? .64 : .25) + lift;
+    double bevel = unit*.083;
+    rounded(cr, x, y, w, h, unit*.09);
+    gradient_fill(cr, y, h, tone*.86, tone*.32);
+    cairo_move_to(cr,x,y+bevel);
+    cairo_line_to(cr,x+bevel,y+.04*unit);
+    cairo_line_to(cr,x+bevel,y+h-.17*unit);
+    cairo_line_to(cr,x,y+h-bevel);
+    cairo_close_path(cr);
+    gradient_fill(cr,y,h,tone*1.16,tone*.49);
+    rounded(cr,x+bevel,y+unit*.036,w-2*bevel,h-.205*unit,unit*.064);
+    cairo_pattern_t *face = cairo_pattern_create_linear(x,y,x+w,y+h*.18);
+    cairo_pattern_add_color_stop_rgb(face,0,tone*1.19,tone*1.15,tone*1.12);
+    cairo_pattern_add_color_stop_rgb(face,.14,tone*1.07,tone*1.04,tone);
+    cairo_pattern_add_color_stop_rgb(face,.84,tone*.91,tone*.89,tone*.88);
+    cairo_pattern_add_color_stop_rgb(face,1,tone*.71,tone*.70,tone*.69);
+    cairo_set_source(cr,face);
+    cairo_fill(cr);
+    cairo_pattern_destroy(face);
 }
 
 static void stage_transform(cairo_t *cr, int width, int height) {
@@ -91,7 +106,7 @@ static void paint_case(cairo_t *cr) {
     rounded(cr, 0, 0, 17.1, 7.4, .45);
     gradient_fill(cr, 0, 7.4, .16, .07);
     rounded(cr, 0, 0, 17.1, 7.4, .45);
-    cairo_set_source_rgba(cr, 1, 1, 1, .12);
+    cairo_set_source_rgba(cr, 1, .86, .74, .42);
     cairo_set_line_width(cr, .04); cairo_stroke(cr);
     rounded(cr, .22, .22, 16.66, 6.96, .28);
     cairo_set_source_rgb(cr, .035, .035, .035); cairo_fill(cr);
@@ -101,18 +116,19 @@ static void paint_caps(cairo_t *cr, gboolean legends) {
     for (int i=0; i<preview_key_count; i++) {
         PreviewKey k=preview_keys[i];
         double x=k.x+.55+.075, y=k.y+.5+.075, w=k.w-.15, h=k.h-.15;
-        double lift=k.row==3 ? .08 : 0;
+        const double tones[] = {.68,.60,.49,.365,.29,.235};
+        double lift=tones[CLAMP((int)k.row,0,5)] - (k.light ? .64 : .25);
         paint_keycap(cr, x, y, w, h, 1, k.light, lift);
         if (legends && k.label[0]) {
-            cairo_set_source_rgb(cr,k.light ? .25 : .62,k.light ? .25 : .62,k.light ? .25 : .62);
+            cairo_set_source_rgb(cr,.78,.76,.74);
             // Lay out legends in device pixels: subpixel key units otherwise
             // round to zero in Pango's font metrics.
             cairo_matrix_t matrix; cairo_get_matrix(cr,&matrix);
-            double px=x+.17, py=y+.43; cairo_user_to_device(cr,&px,&py);
+            double px=x+.17, py=y+.66; cairo_user_to_device(cr,&px,&py);
             cairo_save(cr); cairo_identity_matrix(cr);
             PangoLayout *layout=pango_cairo_create_layout(cr);
             PangoFontDescription *font=pango_font_description_from_string("Sans Medium");
-            pango_font_description_set_absolute_size(font,.2*matrix.xx*PANGO_SCALE);
+            pango_font_description_set_absolute_size(font,.145*matrix.xx*PANGO_SCALE);
             pango_layout_set_font_description(layout,font);
             pango_layout_set_text(layout,k.label,-1);
             cairo_move_to(cr,px,py); pango_cairo_show_layout(cr,layout);
@@ -123,8 +139,8 @@ static void paint_caps(cairo_t *cr, gboolean legends) {
     rounded(cr,14.5,.55,1.1,.9,.08);
     cairo_set_source_rgb(cr,.02,.02,.02); cairo_fill(cr);
     cairo_pattern_t *knob=cairo_pattern_create_radial(15.98,.85,.03,16.1,1,.42);
-    cairo_pattern_add_color_stop_rgb(knob,0,.42,.42,.42);
-    cairo_pattern_add_color_stop_rgb(knob,1,.12,.13,.15);
+    cairo_pattern_add_color_stop_rgb(knob,0,.22,.21,.20);
+    cairo_pattern_add_color_stop_rgb(knob,1,.04,.035,.03);
     cairo_arc(cr,16.1,1,.42,0,2*G_PI); cairo_set_source(cr,knob); cairo_fill(cr);
     cairo_pattern_destroy(knob);
     cairo_set_source_rgba(cr,0,0,0,.35); cairo_set_line_width(cr,.015);
@@ -134,8 +150,19 @@ static void paint_caps(cairo_t *cr, gboolean legends) {
         cairo_line_to(cr,16.1+cos(angle)*.42*.97,1+sin(angle)*.42*.97);
     }
     cairo_stroke(cr);
-    cairo_arc(cr,16.1,1,.36,0,2*G_PI); cairo_set_source_rgba(cr,1,1,1,.22);
-    cairo_set_line_width(cr,.02); cairo_stroke(cr);
+    cairo_arc(cr,16.1,1,.36,0,2*G_PI); cairo_set_source_rgba(cr,1,.94,.86,.85);
+    cairo_set_line_width(cr,.055); cairo_stroke(cr);
+}
+
+static cairo_matrix_t keyboard_pose(AulaLinuxUI *ui, int width, int height) {
+    gboolean enabled = TRUE;
+    g_object_get(gtk_settings_get_default(), "gtk-enable-animations", &enabled, NULL);
+    double t = enabled ? CLAMP((g_get_monotonic_time() - ui->pose_start) / 350000., 0., 1.) : 1.;
+    double angle = ui->pose_from + (ui->pose_target - ui->pose_from) * t*t*(3-2*t);
+    cairo_matrix_t matrix;
+    cairo_matrix_init(&matrix, 1-.02*angle, -.054*angle, -.103*angle, 1-.16*angle,
+                      angle*(.02*width+.103*height)/2, angle*(.054*width+.16*height)/2);
+    return matrix;
 }
 
 static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data) {
@@ -161,6 +188,7 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
         }
     }
     double unit=fmin((width-32.)/17.1,(height-24.)/7.4);
+    if (unit <= 0) return;
     if(!stage->caps || stage->width!=width || stage->height!=height) {
         if(stage->caps) cairo_surface_destroy(stage->caps);
         if(stage->base) cairo_surface_destroy(stage->base);
@@ -172,7 +200,25 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
         cairo_t *cache=cairo_create(stage->base); stage_transform(cache,width,height); paint_case(cache); cairo_destroy(cache);
         cache=cairo_create(stage->caps); stage_transform(cache,width,height); paint_caps(cache,unit>=24); cairo_destroy(cache);
     }
-    cairo_set_source_surface(cr,stage->base,0,0); cairo_paint(cr);
+    if (stage->kind <= 1 || stage->kind == 3) {
+        cairo_matrix_t pose = keyboard_pose(stage->ui, width, height);
+        cairo_transform(cr, &pose);
+    } else if (stage->kind == 2) {
+        // Centre the detail view on the TFT and knob in layout units.
+        double zoom = fmin(width / (4.4*unit), height / (2.2*unit));
+        cairo_translate(cr,width*.5,height*.5);
+        cairo_scale(cr,zoom,zoom);
+        cairo_translate(cr,-width*.5-6.5*unit,-height*.5+2.45*unit);
+    }
+    if (stage->kind == 2) {
+        cairo_save(cr);
+        stage_transform(cr,width,height);
+        paint_case(cr);
+        cairo_restore(cr);
+    } else {
+        cairo_set_source_surface(cr,stage->base,0,0);
+        cairo_paint(cr);
+    }
     cairo_save(cr); stage_transform(cr,width,height);
     double colors[96][3];
     for(int i=0;i<preview_key_count;i++) {
@@ -194,7 +240,7 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
             cairo_t *halo=cairo_create(mask); cairo_scale(halo,unit,unit);
             for(int j=7;j>=0;j--) {
                 rounded(halo,.3-.025*j,.3-.025*j,k.w+.05*j,1+.05*j,.14+.025*j);
-                cairo_set_source_rgba(halo,1,1,1,.055); cairo_fill(halo);
+                cairo_set_source_rgba(halo,1,1,1,.026); cairo_fill(halo);
             }
             cairo_destroy(halo); stage->halos[sprite]=mask; stage->halo_count++;
         }
@@ -206,7 +252,15 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
         }
     }
     cairo_restore(cr);
-    cairo_set_source_surface(cr,stage->caps,0,0); cairo_paint(cr);
+    if (stage->kind == 2) {
+        cairo_save(cr);
+        stage_transform(cr,width,height);
+        paint_caps(cr,TRUE);
+        cairo_restore(cr);
+    } else {
+        cairo_set_source_surface(cr,stage->caps,0,0);
+        cairo_paint(cr);
+    }
     cairo_save(cr); stage_transform(cr,width,height);
     const char *key_id = stage->kind == 3
         ? gtk_combo_box_get_active_id(GTK_COMBO_BOX(stage->ui->keymap_key)) : NULL;
@@ -221,7 +275,7 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
             cairo_set_operator(cr,CAIRO_OPERATOR_OVER);
         }
         gboolean selected = selected_key == i || (stage->kind == 4 && stage->ui->key_selected[i]);
-        if (selected) cairo_set_source_rgb(cr,.54,.71,1);
+        if (selected) cairo_set_source_rgb(cr,1,.475,.106);
         else cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.45);
         cairo_set_line_width(cr,selected ? .09 : .03); cairo_stroke(cr);
         cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.95);
@@ -379,6 +433,7 @@ static void profile_clicked(GtkButton *button, gpointer data) {
     AulaLinuxUI *ui=data; if(ui->busy) return;
     int index=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"profile-index"));
     if (g_object_get_data(G_OBJECT(button), "quick")) {
+        gtk_menu_button_popdown(GTK_MENU_BUTTON(ui->home_profiles_panel));
         apply_quick_profile(ui, index);
         return;
     }
@@ -597,7 +652,14 @@ static gboolean animate_previews(gpointer data) {
         if(g_get_monotonic_time()-ui->last_clock_redraw < 60*G_USEC_PER_SEC) return G_SOURCE_CONTINUE;
         ui->last_clock_redraw=g_get_monotonic_time();
     }
-    if(!g_strcmp0(page,"lighting")) {
+    if(!g_strcmp0(page,"home")) {
+        if(gtk_widget_get_mapped(ui->home_stage)) gtk_widget_queue_draw(ui->home_stage);
+    }
+    else if (!g_strcmp0(page,"keymap") && ui->pose_from != ui->pose_target) {
+        gtk_widget_queue_draw(ui->keymap_stage);
+        if (g_get_monotonic_time()-ui->pose_start >= 350000) ui->pose_from = ui->pose_target;
+    }
+    else if(!g_strcmp0(page,"lighting")) {
         if(gtk_widget_get_mapped(ui->lighting_stage)) gtk_widget_queue_draw(ui->lighting_stage);
         if(gtk_widget_get_mapped(ui->music_stage)) gtk_widget_queue_draw(ui->music_stage);
     }

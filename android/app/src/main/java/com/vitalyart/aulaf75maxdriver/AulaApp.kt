@@ -1,6 +1,9 @@
 package com.vitalyart.aulaf75maxdriver
 
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -36,7 +39,10 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Troubleshoot
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -55,9 +61,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -94,16 +103,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import kotlin.math.roundToInt
 
-private enum class AulaDestination(@StringRes val label: Int, val icon: ImageVector) {
+internal val LocalKeyboardTilt = compositionLocalOf { 0f }
+
+internal enum class AulaDestination(@StringRes val label: Int, val icon: ImageVector) {
     HOME(R.string.tab_home, Icons.Outlined.Home),
     LIGHTING(R.string.lighting, Icons.Outlined.AutoAwesome),
-    DISPLAY(R.string.tab_display, Icons.Outlined.Monitor),
     KEYMAP(R.string.tab_keys, Icons.Outlined.Keyboard),
-    DEVICE(R.string.tab_device, Icons.Outlined.Settings),
-    GUIDE(R.string.guide_title, Icons.AutoMirrored.Outlined.MenuBook)
+    DISPLAY(R.string.tab_display, Icons.Outlined.Monitor),
+    PERFORMANCE(R.string.tab_performance, Icons.Outlined.Speed),
+    SETTINGS(R.string.nav_settings, Icons.Outlined.Settings),
+    GUIDE(R.string.nav_help, Icons.AutoMirrored.Outlined.MenuBook),
+    DIAGNOSTICS(R.string.tab_diagnostics, Icons.Outlined.Troubleshoot),
+    LOG(R.string.activity_log, Icons.AutoMirrored.Outlined.ReceiptLong)
 }
-
-private val navigationDestinations = AulaDestination.entries.filter { it != AulaDestination.GUIDE }
 
 @Composable
 fun AulaApp(viewModel: AulaViewModel = viewModel()) {
@@ -138,6 +150,13 @@ fun AulaApp(viewModel: AulaViewModel = viewModel()) {
         )
     }
 
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val selectPage: (AulaDestination) -> Unit = { page ->
+        if (page == AulaDestination.GUIDE && destination != page) guideOrigin = destination
+        destination = page
+    }
+    val compactHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
     val header: @Composable (Boolean) -> Unit = { inContent ->
         AppHeader(
             destination = destination,
@@ -147,64 +166,117 @@ fun AulaApp(viewModel: AulaViewModel = viewModel()) {
                 guideOrigin = destination
                 destination = AulaDestination.GUIDE
             },
-            onCloseGuide = { destination = guideOrigin },
+            onOpenMenu = { scope.launch { drawer.open() } },
             onRefresh = viewModel::refresh,
             onLanguageSelected = viewModel::setLanguage,
             onRequestPermission = viewModel::requestUsbPermission,
+            compactHeight = compactHeight,
             inContent = inContent
         )
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp && maxHeight >= 480.dp
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = { if (!wide) header(false) },
-            bottomBar = {
-                if (!wide && destination != AulaDestination.GUIDE) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
-                    navigationDestinations.forEach { item ->
-                        NavigationBarItem(
-                            selected = destination == item,
-                            onClick = { destination = item },
-                            icon = { DestinationIcon(item, updateAvailable) },
-                            label = { NavigationLabel(item) },
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface
-                            )
+        val workspace: @Composable () -> Unit = {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = { if (!wide) header(false) }
+            ) { padding ->
+                Row(Modifier.fillMaxSize().padding(padding)) {
+                    if (wide) {
+                        AppSidebar(destination, updateAvailable, onSelect = selectPage)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (wide) Box(Modifier.widthIn(max = AulaSpacing.pageWidth).fillMaxWidth()) {
+                            header(true)
+                        }
+                        HorizontalDivider()
+                        if (!compactHeight) Text(
+                            if (destination == AulaDestination.HOME) "F75 Max" else stringResource(destination.label),
+                            style = MaterialTheme.typography.headlineSmall,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() }
                         )
-                    }
-                }
-            }
-        ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
-                if (wide && destination != AulaDestination.GUIDE) {
-                    AppSidebar(destination, updateAvailable, onSelect = { destination = it })
-                }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (wide) Box(Modifier.widthIn(max = AulaSpacing.pageWidth).fillMaxWidth()) {
-                        header(true)
-                    }
-                    screenState.SaveableStateProvider(destination.name) {
-                        when (destination) {
-                            AulaDestination.GUIDE -> KeyboardGuideScreen()
-                            AulaDestination.HOME -> HomeScreen(
-                                state, viewModel,
-                                onOpenLighting = { destination = AulaDestination.LIGHTING },
-                                onOpenDisplay = { destination = AulaDestination.DISPLAY }
-                            )
-                            AulaDestination.LIGHTING -> ControlScreen(state, viewModel)
-                            AulaDestination.DISPLAY -> DisplayScreen(state, viewModel::setSlot, viewModel::setFitMode,
-                                { filePicker.launch("image/*") }, viewModel::uploadSelectedImage, viewModel::requestUsbPermission, viewModel::setPhotoCrop)
-                            AulaDestination.DEVICE -> DeviceScreen(state, viewModel, updates, viewModel::queryBattery,
-                                viewModel::syncTime, { showResetDialog = true })
-                            AulaDestination.KEYMAP -> KeymapScreen(state, viewModel)
+                        val tilt by animateFloatAsState(
+                            if (destination == AulaDestination.HOME || destination == AulaDestination.LIGHTING) 1f else 0f,
+                            label = "Keyboard tilt"
+                        )
+                        CompositionLocalProvider(LocalKeyboardTilt provides tilt) {
+                            screenState.SaveableStateProvider(destination.name) {
+                                when (destination) {
+                                    AulaDestination.GUIDE -> KeyboardGuideScreen()
+                                    AulaDestination.HOME -> HomeScreen(
+                                        state, viewModel,
+                                        onOpenLighting = { destination = AulaDestination.LIGHTING },
+                                        onOpenDisplay = { destination = AulaDestination.DISPLAY }
+                                    )
+                                    AulaDestination.LIGHTING -> ControlScreen(state, viewModel)
+                                    AulaDestination.DISPLAY -> DisplayScreen(state, viewModel::setSlot, viewModel::setFitMode,
+                                        { filePicker.launch("image/*") }, viewModel::uploadSelectedImage, viewModel::requestUsbPermission, viewModel::setPhotoCrop)
+                                    AulaDestination.PERFORMANCE -> ScreenColumn(footer = {
+                                        AulaButton(stringResource(R.string.apply_performance), viewModel::applyPerformance,
+                                            Modifier.fillMaxWidth(), enabled = !state.isWorking, action = AulaAction.PRIMARY)
+                                    }) { PerformanceCard(state, viewModel) }
+                                    AulaDestination.SETTINGS -> ScreenColumn {
+                                        LanguageSettings(availableLanguages, state.selectedLanguageCode, viewModel::setLanguage)
+                                        SectionCard {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                Icon(Icons.Outlined.Usb, null)
+                                                when {
+                                                    state.needsConfigurationPermission -> AulaButton(
+                                                        stringResource(R.string.grant_access), viewModel::requestConfigurationPermission
+                                                    )
+                                                    state.isWiredConnected || state.isReceiverConnected -> Text(
+                                                        stringResource(if (state.wiredPermissionGranted || state.receiverPermissionGranted)
+                                                            R.string.permission_ready else R.string.permission_needed)
+                                                    )
+                                                    else -> Text(stringResource(R.string.no_endpoints))
+                                                }
+                                            }
+                                        }
+                                        UpdateBanner(updates)
+                                        UpdatesCard(updates)
+                                        ResetSection(state) { showResetDialog = true }
+                                    }
+                                    AulaDestination.DIAGNOSTICS -> ScreenColumn(footer = {
+                                        AulaButton(stringResource(R.string.refresh), viewModel::refresh, Modifier.fillMaxWidth(),
+                                            enabled = !state.isWorking, action = AulaAction.PRIMARY)
+                                    }) {
+                                        DiagnosticsSection(state, viewModel::queryBattery, viewModel::syncTime)
+                                        TextButton(onClick = { selectPage(AulaDestination.SETTINGS) }) {
+                                            Text(stringResource(R.string.nav_settings))
+                                        }
+                                    }
+                                    AulaDestination.LOG -> ScreenColumn(footer = { CopyLogButton(state) }) {
+                                        ActivityLogSection(state)
+                                    }
+                                    AulaDestination.KEYMAP -> KeymapScreen(state, viewModel)
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+        if (wide) {
+            workspace()
+        } else {
+            androidx.activity.compose.BackHandler(enabled = drawer.isOpen) {
+                scope.launch { drawer.close() }
+            }
+            ModalNavigationDrawer(
+                drawerState = drawer,
+                gesturesEnabled = true,
+                drawerContent = {
+                    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        AppSidebar(destination, updateAvailable, width = 288.dp) { page ->
+                            selectPage(page)
+                            scope.launch { drawer.close() }
+                        }
+                    }
+                },
+                content = workspace
+            )
         }
     }
 }
@@ -213,11 +285,12 @@ fun AulaApp(viewModel: AulaViewModel = viewModel()) {
 private fun AppSidebar(
     destination: AulaDestination,
     updateAvailable: Boolean,
+    width: Dp = 208.dp,
     onSelect: (AulaDestination) -> Unit
 ) {
     Surface(
-        modifier = Modifier.width(176.dp).fillMaxSize(),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest
+        modifier = Modifier.width(width).fillMaxHeight(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AulaSpacing.control)) {
             Row(
@@ -225,17 +298,16 @@ private fun AppSidebar(
                 horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ComposeImage(painterResource(R.mipmap.ic_launcher), null, Modifier.size(32.dp))
-                Text("Aula F75 Max", style = MaterialTheme.typography.titleMedium)
+                Text("A  U  L  A    /    F75 Max", style = MaterialTheme.typography.titleLarge)
             }
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact)) {
-                navigationDestinations.forEach { item ->
+                AulaDestination.entries.forEach { item ->
+                    HorizontalDivider()
                     val current = destination == item
                     val tint = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .clip(MaterialTheme.shapes.medium)
-                            .background(if (current) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .selectable(selected = current, role = Role.Tab, onClick = { onSelect(item) })
                             .padding(horizontal = AulaSpacing.control, vertical = AulaSpacing.inline),
                         verticalAlignment = Alignment.CenterVertically,
@@ -246,7 +318,7 @@ private fun AppSidebar(
                         ) { DestinationIcon(item, updateAvailable) }
                         Text(
                             stringResource(item.label),
-                            color = if (current) MaterialTheme.colorScheme.onSurface else tint,
+                            color = tint,
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -259,20 +331,11 @@ private fun AppSidebar(
 @Composable
 private fun DestinationIcon(destination: AulaDestination, updateAvailable: Boolean) {
     BadgedBox(badge = {
-        if (destination == AulaDestination.DEVICE && updateAvailable) {
+        if (destination == AulaDestination.SETTINGS && updateAvailable) {
             val description = stringResource(R.string.update_available)
             Badge(Modifier.semantics { contentDescription = description })
         }
     }) { Icon(destination.icon, contentDescription = null) }
-}
-
-@Composable
-private fun NavigationLabel(destination: AulaDestination) {
-    Text(
-        stringResource(destination.label),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -282,16 +345,18 @@ private fun AppHeader(
     state: AulaUiState,
     availableLanguages: List<AppLanguage>,
     onOpenGuide: () -> Unit,
-    onCloseGuide: () -> Unit,
+    onOpenMenu: () -> Unit,
     onRefresh: () -> Unit,
     onLanguageSelected: (String) -> Unit,
     onRequestPermission: () -> Unit,
+    compactHeight: Boolean,
     inContent: Boolean
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var languageMenuExpanded by remember { mutableStateOf(false) }
-    val title = when (destination) {
-        AulaDestination.KEYMAP -> stringResource(R.string.keymap_title)
+    val title = when {
+        !compactHeight -> "A  U  L  A"
+        destination == AulaDestination.HOME -> "AULA   /   F75 Max"
         else -> stringResource(destination.label)
     }
     val canRequestPermission = !state.usbPermissionGranted ||
@@ -304,18 +369,25 @@ private fun AppHeader(
                 title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.semantics { heading() }
+                style = MaterialTheme.typography.titleMedium
             )
         },
         navigationIcon = {
-            if (destination == AulaDestination.GUIDE) {
-                IconButton(onClick = onCloseGuide) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.navigation_back))
+            if (!inContent) {
+                IconButton(onClick = onOpenMenu) {
+                    Icon(Icons.Outlined.Menu, stringResource(R.string.nav_menu))
                 }
             }
         },
         actions = {
+            Text(
+                listOfNotNull(
+                    "USB".takeIf { state.isWiredConnected },
+                    "2.4G".takeIf { state.isReceiverConnected },
+                    state.batteryPercent?.let { "$it%" }
+                ).joinToString("  ").ifEmpty { "—" },
+                style = MaterialTheme.typography.labelMedium
+            )
             if (destination != AulaDestination.GUIDE) {
                 if (canRequestPermission) {
                     IconButton(onClick = onRequestPermission, enabled = !state.isWorking) {
@@ -365,16 +437,28 @@ private fun AppHeader(
 }
 
 @Composable
-internal fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier.widthIn(max = AulaSpacing.pageWidth).fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AulaSpacing.pageInset)
-                .padding(top = AulaSpacing.inline, bottom = AulaSpacing.section),
-            verticalArrangement = Arrangement.spacedBy(AulaSpacing.section),
-        ) {
-            content()
+internal fun ScreenColumn(
+    modifier: Modifier = Modifier,
+    footer: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val docked = maxHeight >= 370.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.5f
+        Column(Modifier.widthIn(max = AulaSpacing.pageWidth).fillMaxSize()) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = AulaSpacing.pageInset)
+                    .padding(top = AulaSpacing.inline, bottom = AulaSpacing.section),
+                verticalArrangement = Arrangement.spacedBy(AulaSpacing.section)
+            ) {
+                content()
+                if (!docked) footer?.invoke()
+            }
+            if (docked && footer != null) {
+                HorizontalDivider()
+                Box(Modifier.fillMaxWidth().padding(16.dp)) { footer() }
+            }
         }
     }
 }
@@ -420,8 +504,14 @@ internal fun WorkspaceColumns(
 
 @Composable
 private fun ControlScreen(state: AulaUiState, viewModel: AulaViewModel) {
-    var perKey by remember { mutableStateOf(false) }
-    ScreenColumn {
+    var perKey by rememberSaveable { mutableStateOf(false) }
+    val apply: @Composable () -> Unit = {
+        AulaButton(
+            stringResource(R.string.apply_lighting), viewModel::applyRgb,
+            Modifier.fillMaxWidth(), enabled = state.canApplyLighting, action = AulaAction.PRIMARY
+        )
+    }
+    ScreenColumn(footer = if (perKey) null else apply) {
         AulaChoices(listOf(false, true), perKey, { perKey = it }, label = {
             stringResource(if (it) R.string.custom_per_key else R.string.custom_effects)
         })
@@ -461,19 +551,22 @@ private fun LightingCard(state: AulaUiState, viewModel: AulaViewModel) {
                 Text(stringResource(R.string.working), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LevelSlider(R.string.brightness, state.rgbBrightness, viewModel::setRgbBrightness)
+        HorizontalDivider()
         LevelSlider(R.string.speed, state.rgbSpeed, viewModel::setRgbSpeed)
+        HorizontalDivider()
         Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.compact)) {
             Text(stringResource(R.string.direction), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             DirectionSelector(selected = state.rgbDirection, onSelected = viewModel::setRgbDirection)
         }
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium) {
+        HorizontalDivider()
+        Surface(color = MaterialTheme.colorScheme.background) {
             Row(Modifier.fillMaxWidth().padding(horizontal = AulaSpacing.control, vertical = AulaSpacing.compact), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.colorful), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Switch(checked = state.rgbColorful, onCheckedChange = viewModel::setRgbColorful)
             }
         }
         ColorPalette(selected = state.rgbColor, enabled = !state.rgbColorful, onSelected = { viewModel.setRgbColor("%06X".format(it and 0xffffff)) })
-        var colorHex by remember(state.rgbColor) { mutableStateOf("%06X".format(state.rgbColor)) }
+        var colorHex by rememberSaveable(state.rgbColor) { mutableStateOf("%06X".format(state.rgbColor)) }
         OutlinedTextField(value = colorHex, onValueChange = { value ->
             val clean = value.removePrefix("#").take(6)
             if (clean.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) {
@@ -483,20 +576,19 @@ private fun LightingCard(state: AulaUiState, viewModel: AulaViewModel) {
         }, enabled = !state.rgbColorful, label = { Text(stringResource(R.string.fixed_color) + " · HEX") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         state.lightingError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        AulaButton(
-            stringResource(R.string.apply_lighting), viewModel::applyRgb, Modifier.fillMaxWidth(),
-            enabled = state.canApplyLighting, action = AulaAction.PRIMARY
-        )
     }
 }
 
 @Composable
-private fun LevelSlider(@StringRes title: Int, value: Int, onValueChanged: (Int) -> Unit) {
+internal fun LevelSlider(@StringRes title: Int, value: Int, onValueChanged: (Int) -> Unit) {
     val label = stringResource(title)
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.titleMedium)
-            Text(value.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (title == R.string.brightness || title == R.string.speed) "${value * 20}%" else value.toString(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Slider(
             value = value.toFloat(),
@@ -540,33 +632,25 @@ private fun directionLabel(direction: Int): String = stringResource(
 @Composable
 private fun PerformanceCard(state: AulaUiState, viewModel: AulaViewModel) {
     SectionCard {
-        SectionTitle(R.string.performance, R.string.performance_description)
-        Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.control)) {
-            ChoiceSection(
-                label = stringResource(R.string.response),
-                values = (1..5).toList(),
-                selected = state.keyResponseLevel,
-                onSelected = viewModel::setKeyResponseLevel,
-                labelForValue = { value -> value.toString() }
-            )
+        Text(stringResource(R.string.performance_description), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            LevelSlider(R.string.response, state.keyResponseLevel, viewModel::setKeyResponseLevel)
+            HorizontalDivider()
             ChoiceSection(
                 label = stringResource(R.string.sleep),
                 values = (0..3).toList(),
                 selected = state.sleepTime,
                 onSelected = viewModel::setSleepTime,
-                labelForValue = { value -> value.toString() }
+                labelForValue = { value -> listOf("∞", "1 min", "5 min", "30 min")[value] }
             )
         }
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium) {
+        HorizontalDivider()
+        Surface(color = MaterialTheme.colorScheme.background) {
             Row(Modifier.fillMaxWidth().padding(horizontal = AulaSpacing.control, vertical = AulaSpacing.compact), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.game_mode), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Switch(checked = state.gameModeEnabled, onCheckedChange = viewModel::setGameModeEnabled)
             }
         }
-        AulaButton(
-            stringResource(R.string.apply_performance), viewModel::applyPerformance, Modifier.fillMaxWidth(),
-            enabled = !state.isWorking, action = AulaAction.PRIMARY
-        )
         AulaButton(stringResource(R.string.game_mode), viewModel::setGameMode, Modifier.fillMaxWidth(), enabled = !state.isWorking)
     }
 }
@@ -602,12 +686,15 @@ private fun DisplayScreen(state: AulaUiState, onSlotChanged: (Int) -> Unit, onFi
             }.getOrNull() }
         }
     }
-    ScreenColumn {
+    ScreenColumn(footer = {
+        AulaButton(stringResource(R.string.upload_image), onUpload, Modifier.fillMaxWidth(),
+            enabled = state.canUploadDisplay, action = AulaAction.PRIMARY)
+    }) {
         if (!state.isWiredConnected) DeviceRequirementNote(R.string.wired_required)
         WorkspaceColumns(
             preview = { DisplayPreview(bitmap) },
             controls = {
-                DisplayControls(state, onSlotChanged, onFitModeChanged, onPickFile, onUpload, onRequestPermission,
+                DisplayControls(state, onSlotChanged, onFitModeChanged, onPickFile, onRequestPermission,
                     if (canCrop) ({ editingCrop = true }) else null,
                     if (uri != null && state.photoCrop != null) ({ onCrop(uri, null) }) else null)
             }
@@ -618,12 +705,14 @@ private fun DisplayScreen(state: AulaUiState, onSlotChanged: (Int) -> Unit, onFi
 @Composable
 private fun DisplayPreview(bitmap: android.graphics.Bitmap?) {
     StagePanel {
+        KeyboardStage(settings = LightingSettings(mode = 0), displayDetail = true, displayFrame = bitmap)
+        if (bitmap == null) return@StagePanel
         Box(
             Modifier.fillMaxWidth().padding(vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(
-                Modifier.widthIn(max = 152.dp).fillMaxWidth()
+                Modifier.widthIn(max = 108.dp).fillMaxWidth()
                     .aspectRatio(AulaConstants.displayWidth.toFloat() / AulaConstants.displayHeight)
                     .background(Color(0xFF323232), MaterialTheme.shapes.large)
                     .padding(8.dp)
@@ -631,15 +720,11 @@ private fun DisplayPreview(bitmap: android.graphics.Bitmap?) {
                     .background(Color(0xFF101214)),
                 contentAlignment = Alignment.Center
             ) {
-                if (bitmap == null) {
-                    Icon(Icons.Outlined.Image, null, tint = StageSecondary, modifier = Modifier.size(32.dp))
-                } else {
-                    ComposeImage(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = stringResource(R.string.display_preview),
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                ComposeImage(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = stringResource(R.string.display_preview),
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }
@@ -648,7 +733,7 @@ private fun DisplayPreview(bitmap: android.graphics.Bitmap?) {
 @Composable
 private fun DisplayControls(
     state: AulaUiState, onSlotChanged: (Int) -> Unit, onFitModeChanged: (ScreenFitMode) -> Unit,
-    onPickFile: () -> Unit, onUpload: () -> Unit, onRequestPermission: () -> Unit,
+    onPickFile: () -> Unit, onRequestPermission: () -> Unit,
     onEditCrop: (() -> Unit)?, onClearCrop: (() -> Unit)?
 ) {
     SectionCard {
@@ -706,42 +791,31 @@ private fun DisplayControls(
             }
         }
         state.displayUploadError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        AulaButton(
-            stringResource(R.string.upload_image), onUpload, Modifier.fillMaxWidth(),
-            enabled = state.canUploadDisplay, action = AulaAction.PRIMARY
-        )
     }
 }
 
-private enum class DeviceSection(@StringRes val label: Int) {
-    PERFORMANCE(R.string.tab_performance),
-    DIAGNOSTICS(R.string.tab_diagnostics),
-    UPDATES(R.string.update_title)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeviceScreen(state: AulaUiState, viewModel: AulaViewModel, updates: UpdatesViewModel, onQueryBattery: () -> Unit, onSyncTime: () -> Unit, onReset: () -> Unit) {
-    var section by rememberSaveable { mutableStateOf(DeviceSection.PERFORMANCE) }
-    val sectionState = rememberSaveableStateHolder()
-    Column {
-        AulaChoices(
-            options = DeviceSection.entries,
-            selected = section,
-            onSelect = { section = it },
-            label = { stringResource(it.label) },
-            modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = AulaSpacing.pageWidth)
-                .padding(horizontal = AulaSpacing.pageInset, vertical = AulaSpacing.inline)
-        )
-        sectionState.SaveableStateProvider(section.name) {
-            ScreenColumn {
-                when (section) {
-                    DeviceSection.PERFORMANCE -> PerformanceCard(state, viewModel)
-                    DeviceSection.DIAGNOSTICS -> DiagnosticsSection(state, onQueryBattery, onSyncTime, onReset)
-                    DeviceSection.UPDATES -> {
-                        UpdateBanner(updates)
-                        UpdatesCard(updates)
-                    }
+private fun LanguageSettings(languages: List<AppLanguage>, selected: String, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    SectionCard {
+        Box {
+            TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Language, null, tint = MaterialTheme.colorScheme.onSurface)
+                Text(stringResource(R.string.app_language), Modifier.weight(1f).padding(start = 12.dp),
+                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+                languages.firstOrNull { it.code == selected }?.let {
+                    Text(stringResource(it.titleResId) + "  ▾", color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                languages.forEach { language ->
+                    DropdownMenuItem(
+                        text = { Text("${language.flag} ${stringResource(language.titleResId)}") },
+                        onClick = {
+                            expanded = false
+                            onSelect(language.code)
+                        }
+                    )
                 }
             }
         }
@@ -749,9 +823,13 @@ private fun DeviceScreen(state: AulaUiState, viewModel: AulaViewModel, updates: 
 }
 
 @Composable
-private fun DiagnosticsSection(state: AulaUiState, onQueryBattery: () -> Unit, onSyncTime: () -> Unit, onReset: () -> Unit) {
+private fun DiagnosticsSection(state: AulaUiState, onQueryBattery: () -> Unit, onSyncTime: () -> Unit) {
     SectionCard {
-        SectionTitle(R.string.device_diagnostics, R.string.endpoint_description)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(Icons.Outlined.Usb, null, Modifier.size(40.dp))
+            SectionTitle(R.string.device_diagnostics, R.string.endpoint_description)
+        }
+        HorizontalDivider()
         if (state.endpoints.isEmpty()) {
             Text(stringResource(R.string.no_endpoints), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
@@ -768,14 +846,10 @@ private fun DiagnosticsSection(state: AulaUiState, onQueryBattery: () -> Unit, o
             AulaButton(stringResource(R.string.sync_time), onSyncTime, Modifier.weight(1f).fillMaxHeight(), enabled = !state.isWorking)
         }
     }
-    SectionCard(spacing = AulaSpacing.inline) {
-        Text(stringResource(R.string.activity_log), style = MaterialTheme.typography.titleLarge)
-        Text(
-            if (state.logs.isEmpty()) stringResource(R.string.no_logs) else state.logs.joinToString("\n"),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+}
+
+@Composable
+private fun ResetSection(state: AulaUiState, onReset: () -> Unit) {
     SectionCard(spacing = AulaSpacing.inline) {
         SectionTitle(R.string.danger_zone, R.string.reset_description)
         AulaButton(stringResource(R.string.factory_reset), onReset, enabled = !state.isWorking, action = AulaAction.DESTRUCTIVE)
@@ -783,17 +857,42 @@ private fun DiagnosticsSection(state: AulaUiState, onQueryBattery: () -> Unit, o
 }
 
 @Composable
+private fun ActivityLogSection(state: AulaUiState) {
+    SectionCard(spacing = AulaSpacing.inline) {
+        if (state.logs.isEmpty()) {
+            Text(stringResource(R.string.no_logs), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            state.logs.forEach { line ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape))
+                    Text(line, modifier = Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.bodyLarge)
+                }
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun CopyLogButton(state: AulaUiState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    AulaButton(stringResource(android.R.string.copy), {
+        val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText(
+            context.getString(R.string.activity_log), state.logs.joinToString("\n")
+        ))
+    }, Modifier.fillMaxWidth(), enabled = state.logs.isNotEmpty(), action = AulaAction.PRIMARY)
+}
+
+@Composable
 internal fun SectionCard(
     spacing: Dp = AulaSpacing.control,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer
-    ) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider()
         Column(
-            Modifier.padding(AulaSpacing.section),
+            Modifier.padding(vertical = AulaSpacing.inline),
             verticalArrangement = Arrangement.spacedBy(spacing),
             content = content
         )

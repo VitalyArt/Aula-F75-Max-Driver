@@ -13,22 +13,56 @@ struct HomeView: View {
                 if model.bluetoothBattery.connected && !model.canConnectKeyboardConfiguration {
                     Text(L10n.text("Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard.")).foregroundStyle(.secondary)
                 }
-                ProfileSwitcherRow()
-                quickActions
+                DisclosureGroup(L10n.text("Connections")) {
+                    quickActions.padding(.top, 8)
+                }
             }
             .pageColumn()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 14) {
+                Divider()
+                HStack(spacing: 18) {
+                    ProfileSwitcherRow()
+                    Slider(value: Binding(get: { Double(model.rgbBrightness) },
+                                          set: { model.rgbBrightness = Int($0) }), in: 1...5, step: 1) {
+                        Text(L10n.text("Brightness"))
+                    }
+                    Button { selection = .lighting } label: {
+                        Label(L10n.text("Open Lighting"), systemImage: "arrow.right")
+                    }
+                    .buttonStyle(IndustrialActionStyle())
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 18)
+            .background(AulaPalette.canvas)
         }
         .scrollBounceBehavior(.basedOnSize)
         .navigationTitle(SidebarPage.home.title)
     }
 
+    private static let idleLighting = LightingSettings(
+        mode: 7, brightness: 2, speed: 2, direction: 0, colorful: false, red: 255, green: 255, blue: 255
+    )
+
     private var summaryCard: some View {
         StageBackdrop {
             VStack(spacing: 16) {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: -8) {
+                        Text("F75").font(.system(size: 66, weight: .bold))
+                        Text("Max").font(.system(size: 45, weight: .medium))
+                    }
+                    .fixedSize()
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    KeyboardStageView(settings: model.lastAppliedLighting ?? Self.idleLighting)
+                        .frame(maxWidth: .infinity, maxHeight: 420)
+                        .padding(.top, 38)
+                }
                 HStack(alignment: .center, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Aula F75 Max")
-                            .font(.title2.weight(.semibold))
                         ConnectionRow(
                             isConnected: model.isWiredDevicePresent,
                             connectedText: L10n.text("USB cable connected"),
@@ -49,10 +83,6 @@ struct HomeView: View {
                     Spacer(minLength: 12)
 
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(model.displayedBatteryText)
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(model.batteryStatusColor)
                         if model.bluetoothBattery.connected || model.isDonglePresent {
                             Text(model.bluetoothBattery.connected ? "Bluetooth" : "2.4G").font(.caption)
                         }
@@ -70,9 +100,8 @@ struct HomeView: View {
     }
 
     private var quickActions: some View {
-        HStack(alignment: .top, spacing: 12) {
+        ResponsiveColumns(breakpoint: 630, spacing: 12) {
             QuickActionTile(
-                title: L10n.text("Screen clock"),
                 caption: model.isWiredDevicePresent
                     ? L10n.text("Set the keyboard clock to this Mac's time")
                     : L10n.text("Needs the USB cable"),
@@ -85,17 +114,6 @@ struct HomeView: View {
             }
 
             QuickActionTile(
-                title: SidebarPage.lighting.title,
-                caption: L10n.text("Effects, colour and brightness"),
-                systemImage: SidebarPage.lighting.systemImage
-            ) {
-                Button(L10n.text("Open Lighting")) {
-                    selection = .lighting
-                }
-            }
-
-            QuickActionTile(
-                title: L10n.text("Screen image"),
                 caption: L10n.text("Show a picture or GIF on the keyboard display"),
                 systemImage: "photo"
             ) {
@@ -128,28 +146,19 @@ private struct ConnectionRow: View {
 
 /// One equal-width tile on the Home page: icon, title, caption, one button.
 private struct QuickActionTile<Action: View>: View {
-    let title: String
     let caption: String
     let systemImage: String
     @ViewBuilder let action: Action
 
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: systemImage)
-                    .font(.title2)
-                    .foregroundStyle(.tint)
-                Text(title)
-                    .font(.headline)
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                action
-            }
-            .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
-            .padding(6)
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            action
+                .help(caption)
+                .accessibilityHint(Text(caption))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

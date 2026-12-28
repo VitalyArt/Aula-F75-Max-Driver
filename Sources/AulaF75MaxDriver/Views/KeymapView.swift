@@ -20,63 +20,75 @@ struct KeymapView: View {
             VStack(alignment: .leading, spacing: 16) {
                 DeviceRequirementNote(.keyboardConfiguration)
 
-                Text(L10n.text("Standard ANSI layout"))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-
-                Picker(L10n.text("Layer"), selection: $layer) {
-                    ForEach(KeymapLayer.allCases, id: \.self) { layer in
-                        Text(layer.displayName).tag(layer)
+                HStack {
+                    Text(L10n.text("Standard ANSI layout")).foregroundStyle(.secondary)
+                    Spacer()
+                    Picker(L10n.text("Layer"), selection: $layer) {
+                        ForEach(KeymapLayer.allCases, id: \.self) { layer in
+                            Text(layer.displayName).tag(layer)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: 230)
+                    .accessibilityLabel(L10n.text("Layer"))
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityLabel(L10n.text("Layer"))
 
-                KeyboardStageView(
-                    settings: model.lightingSettings,
-                    isAnimating: false,
-                    selectedKeyID: keyID,
-                    canSelectKey: { F75MaxKeymap.index(for: $0.id) != nil },
-                    onSelectKey: { keyID = $0.id }
-                )
+                VStack(spacing: 12) {
+                    KeyboardStageView(
+                        settings: LightingSettings(mode: 0, brightness: 1, speed: 1, direction: 0, colorful: false, red: 0, green: 0, blue: 0),
+                        isAnimating: false,
+                        selectedKeyID: keyID,
+                        canSelectKey: { F75MaxKeymap.index(for: $0.id) != nil },
+                        onSelectKey: { keyID = $0.id }
+                    )
 
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Picker(L10n.format("Action for %@", Self.keyName(keyID)), selection: assignment) {
-                            Text(L10n.text("Factory action")).tag(nil as KeymapAction?)
-                            Section(L10n.text("Keyboard")) {
-                                ForEach(Self.keyboardActions) { option in
-                                    Text(option.name).tag(Optional(option.action))
+                    GroupBox {
+                        HStack(spacing: 12) {
+                            Picker(SidebarPage.keymap.title, selection: $keyID) {
+                                ForEach(KeyboardLayout.f75Max.keys.filter { F75MaxKeymap.index(for: $0.id) != nil }, id: \.id) { key in
+                                    Text(Self.keyName(key.id)).tag(key.id)
                                 }
                             }
-                            Section(L10n.text("Media")) {
-                                ForEach(Self.mediaActions) { option in
-                                    Text(option.name).tag(Optional(option.action))
+                            Picker(L10n.format("Action for %@", Self.keyName(keyID)), selection: assignment) {
+                                Text(L10n.text("Factory action")).tag(nil as KeymapAction?)
+                                Section(L10n.text("Keyboard")) {
+                                    ForEach(Self.keyboardActions) { option in
+                                        Text(option.name).tag(Optional(option.action))
+                                    }
                                 }
-                            }
-                            if !model.macros.isEmpty {
-                                Section(L10n.text("Macros")) {
-                                    ForEach(model.macros) { macro in
-                                        Text(macro.name).tag(Optional(KeymapAction.macro(macro.id)))
+                                Section(L10n.text("Media")) {
+                                    ForEach(Self.mediaActions) { option in
+                                        Text(option.name).tag(Optional(option.action))
+                                    }
+                                }
+                                if !model.macros.isEmpty {
+                                    Section(L10n.text("Macros")) {
+                                        ForEach(model.macros) { macro in
+                                            Text(macro.name).tag(Optional(KeymapAction.macro(macro.id)))
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        HStack {
-                            Button(L10n.text("New Macro…")) { editingMacro = KeyboardMacro() }
-                            if case let .macro(id)? = assignment.wrappedValue,
-                               let macro = model.macros.first(where: { $0.id == id }) {
-                                Button(L10n.text("Edit Macro…")) { editingMacro = macro }
+                            Menu {
+                                Button(L10n.text("New Macro…")) { editingMacro = KeyboardMacro() }
+                                if case let .macro(id)? = assignment.wrappedValue,
+                                   let macro = model.macros.first(where: { $0.id == id }) {
+                                    Button(L10n.text("Edit Macro…")) { editingMacro = macro }
+                                }
+                            } label: {
+                                Label(L10n.text("Macros"), systemImage: "ellipsis.circle")
                             }
-                            Spacer()
-                            Button(L10n.text("Restore Factory Action")) {
-                                assignment.wrappedValue = nil
+                            Button { assignment.wrappedValue = nil } label: {
+                                Image(systemName: "arrow.counterclockwise")
                             }
-                            .disabled(assignment.wrappedValue == nil)
+                                .help(L10n.text("Restore Factory Action"))
+                                .accessibilityLabel(L10n.text("Restore Factory Action"))
+                                .disabled(assignment.wrappedValue == nil)
                         }
                     }
+                    .frame(maxWidth: .infinity)
                 }
 
                 if let status = model.keymapStatus {
@@ -99,12 +111,12 @@ struct KeymapView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button(L10n.text("Apply Layer…")) { confirmApply = true }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(IndustrialActionStyle())
                     .disabled(model.isWorking || !model.canConnectKeyboardConfiguration)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 12)
-            .background(.bar)
+            .background(AulaPalette.panel)
         }
         .sheet(item: $editingMacro) { macro in
             let targetKey = keyID

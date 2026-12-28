@@ -38,9 +38,9 @@ internal fun AulaButton(
     val colors = MaterialTheme.colorScheme
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.heightIn(min = if (action == AulaAction.PRIMARY) 54.dp else 48.dp),
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
+        shape = if (action == AulaAction.PRIMARY) androidx.compose.foundation.shape.CircleShape else MaterialTheme.shapes.medium,
         colors = when (action) {
             AulaAction.PRIMARY -> ButtonDefaults.buttonColors()
             AulaAction.SECONDARY -> ButtonDefaults.buttonColors(
@@ -52,10 +52,9 @@ internal fun AulaButton(
                 contentColor = colors.onErrorContainer
             )
         },
-        border = if (action == AulaAction.SECONDARY && enabled) BorderStroke(1.dp, colors.outlineVariant) else null,
         contentPadding = PaddingValues(horizontal = AulaSpacing.control, vertical = AulaSpacing.inline)
     ) {
-        Text(label, textAlign = TextAlign.Center)
+        Text(label, textAlign = TextAlign.Center, style = if (action == AulaAction.PRIMARY) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -71,7 +70,7 @@ internal fun <T> AulaChoices(
     val colors = MaterialTheme.colorScheme
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline)
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         options.forEach { option ->
             val active = option == selected
@@ -81,8 +80,8 @@ internal fun <T> AulaChoices(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 enabled = enabled,
                 shape = MaterialTheme.shapes.medium,
-                color = if (active) colors.primaryContainer else colors.surfaceContainerHighest,
-                contentColor = if (active) colors.onPrimaryContainer else colors.onSurface,
+                color = if (active) colors.primary else colors.background,
+                contentColor = if (active) colors.onPrimary else colors.onSurface,
                 border = BorderStroke(1.dp, if (active) colors.primary else colors.outlineVariant)
             ) {
                 Box(
@@ -110,7 +109,7 @@ internal fun AulaSelector(
         enabled = enabled,
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = colors.surfaceContainerHighest,
+        color = colors.background,
         border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Row(
