@@ -167,6 +167,7 @@ typedef struct {
     gboolean quit_after_command;
     LinuxTray *tray;
     gboolean has_applied, loading_controls, busy, closed;
+    GtkWidget *keyboard_web;
     GtkWidget *home_stage, *lighting_stage, *screen_stage, *effect_flow;
     GtkWidget *preview_badge, *revert_button, *profiles_flow, *home_profiles;
     GtkWidget *profile_update, *profile_rename, *profile_delete;
@@ -797,8 +798,8 @@ static void install_css(void) {
         ".status-bar { border-radius: 999px; margin: 6px 28px 12px; padding: 8px 14px; background: alpha(@theme_base_color, 0.8); box-shadow: 0 3px 10px alpha(black, 0.12); }"
         "button { border-radius: 8px; padding: 8px 12px; }"
         "textview { border-radius: 8px; padding: 10px; }"
-        ".effects-preview { background: #17191e; }"
-        ".stage-backdrop { background: linear-gradient(135deg, #22252b, #101115); color: #f0f0f2; border-radius: 14px; padding: 16px; border: 1px solid alpha(white, .09); }"
+        ".effects-preview { background: @theme_bg_color; }"
+        ".stage-backdrop { background: @theme_bg_color; border-radius: 14px; padding: 16px; border: 1px solid alpha(@theme_fg_color, .09); }"
         ".stage-backdrop .status-card { background: transparent; border: none; padding: 8px; }"
         ".stage-backdrop .status-value { font-size: 16px; }"
         ".stage-backdrop .icon-box { color: #7eb5ff; }"
@@ -853,12 +854,15 @@ static gboolean position_effects_stage(GtkOverlay *overlay, GtkWidget *child,
     GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
     int top = lround(bounds.origin.y);
     int shift = MAX(0, (int)lround(gtk_adjustment_get_value(adj)) - top);
-    // Cover the entire card width when sticky, including the edges of controls below.
+    // Cover scrolling controls up to the inside edge of the card border.
+    GtkWidget *backdrop = gtk_widget_get_parent(slot);
     graphene_rect_t card;
-    if (!gtk_widget_compute_bounds(gtk_widget_get_parent(slot), GTK_WIDGET(overlay), &card)) return FALSE;
-    rect->x = lround(card.origin.x);
+    if (!gtk_widget_compute_bounds(backdrop, GTK_WIDGET(overlay), &card)) return FALSE;
+    GtkBorder border;
+    gtk_style_context_get_border(gtk_widget_get_style_context(backdrop), &border);
+    rect->x = lround(card.origin.x) + border.left;
     rect->y = top + shift;
-    rect->width = MAX(1, (int)lround(card.size.width));
+    rect->width = MAX(1, (int)lround(card.size.width) - border.left - border.right);
     rect->height = MAX(100, (int)lround(bounds.size.height) - shift);
     return TRUE;
 }
@@ -981,6 +985,7 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_widget_set_size_request(window,820,560);
     add_class(window,"aula-window");
     g_signal_connect(window,"close-request",G_CALLBACK(window_closing),ui);
+    ui->keyboard_web = preload_scene(window);
     GtkWidget *root=hbox_new(0); gtk_window_set_child(ui->window,root);
     GtkWidget *sidebar=vbox_new(8); add_class(sidebar,"sidebar");
     gtk_widget_set_hexpand(sidebar,FALSE); gtk_widget_set_size_request(sidebar,220,-1);

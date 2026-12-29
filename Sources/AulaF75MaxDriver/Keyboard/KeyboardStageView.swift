@@ -109,23 +109,29 @@ struct KeyboardStageView: View {
     }
 }
 struct StageBackdrop<Content: View>: View {
+    var showsEffectsBackground = false
     @ViewBuilder let content: Content
 
     var body: some View {
-        content
+        let panel = content
             .padding(20)
             .frame(maxWidth: .infinity)
-            .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        RadialGradient(
-                            colors: [Color(white: 0.16), Color(white: 0.05)],
-                            center: .init(x: 0.5, y: 0.35),
-                            startRadius: 10,
-                            endRadius: 520
+        if showsEffectsBackground {
+            panel
+                .background {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(
+                            RadialGradient(
+                                colors: [Color(white: 0.16), Color(white: 0.05)],
+                                center: .init(x: 0.5, y: 0.35),
+                                startRadius: 10,
+                                endRadius: 520
+                            )
                         )
-                    )
-            }
-            .environment(\.colorScheme, .dark)
+                }
+                .environment(\.colorScheme, .dark)
+        } else {
+            panel
+        }
     }
 }

@@ -20,9 +20,9 @@ typedef struct {
     int music_effect;
     gint64 music_frame_time;
     uint32_t music_colors[96];
-    GtkWidget *web;
+    GtkWidget *overlay;
     GdkPixbuf *last_frame;
-    gboolean ready,pending,resend;
+    gboolean pending,resend,reset_image;
     FScene scene;
     cairo_surface_t *frame;
     double pitch, yaw, zoom, start_pitch, start_yaw;
@@ -107,9 +107,26 @@ static gboolean stage_scroll(GtkEventControllerScroll *controller, double dx, do
     return TRUE;
 }
 
+typedef enum { SCENE_LOADING, SCENE_LOADED, SCENE_VISIBLE, SCENE_FAILED } SceneState;
+
+typedef struct {
+    SceneState state;
+    guint timeout;
+    gint64 fade_start;
+} SceneRenderer;
+
+static SceneRenderer *renderer_for(GtkWidget *web) {
+    return g_object_get_data(G_OBJECT(web),"renderer");
+}
+
+static gboolean uses_cairo(KeyboardStage *stage) {
+    GtkWidget *web=stage->ui->keyboard_web;
+    return !web || renderer_for(web)->state==SCENE_FAILED;
+}
+
 static int stage_hit(GtkWidget *widget,double x,double y) {
     KeyboardStage *stage=g_object_get_data(G_OBJECT(widget),"scene");
-    if(!stage || stage->ready || stage->dragged || stage->dirty) return -1;
+    if(!stage || !uses_cairo(stage) || stage->dragged || stage->dirty) return -1;
     return f_pick(&stage->scene,x,y);
 }
 
@@ -131,52 +148,120 @@ static void stage_redraw(GtkWidget *overlay) {
     gtk_widget_queue_draw(gtk_overlay_get_child(GTK_OVERLAY(overlay)));
 }
 
-static void scene_message(WebKitUserContentManager *manager,JSCValue *value,GtkWidget *overlay) {
-    KeyboardStage *stage=g_object_get_data(G_OBJECT(overlay),"scene");
-    if(!stage || !jsc_value_is_string(value)) return;
+static void free_renderer(gpointer data) {
+    SceneRenderer *renderer=data;
+    g_clear_handle_id(&renderer->timeout,g_source_remove);
+    g_free(renderer);
+}
+
+static void scene_failed(GtkWidget *web) {
+    SceneRenderer *renderer=renderer_for(web);
+    if(renderer->state==SCENE_FAILED) return;
+    renderer->state=SCENE_FAILED;
+    g_clear_handle_id(&renderer->timeout,g_source_remove);
+    gtk_widget_set_visible(web,FALSE);
+    GtkWidget *overlay=gtk_widget_get_parent(web);
+    if(overlay) stage_redraw(overlay);
+}
+
+static gboolean scene_timeout(gpointer data) {
+    SceneRenderer *renderer=renderer_for(data);
+    // WebKit pauses animation frames when the user leaves the preview.
+    if(renderer->state==SCENE_LOADED && !gtk_widget_get_mapped(data)) return G_SOURCE_CONTINUE;
+    renderer->timeout=0;
+    scene_failed(data);
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean fade_scene(GtkWidget *web,GdkFrameClock *clock,gpointer data) {
+    SceneRenderer *renderer=renderer_for(web);
+    if(renderer->state!=SCENE_VISIBLE) return G_SOURCE_REMOVE;
+    double t=(gdk_frame_clock_get_frame_time(clock)-renderer->fade_start)/200000.0;
+    gtk_widget_set_opacity(web,CLAMP(t,0,1));
+    return t<1;
+}
+
+static void scene_message(WebKitUserContentManager *manager,JSCValue *value,GtkWidget *web) {
+    SceneRenderer *renderer=renderer_for(web);
+    if(renderer->state==SCENE_FAILED || !jsc_value_is_string(value)) return;
+    GtkWidget *overlay=gtk_widget_get_parent(web);
     g_autofree char *message=jsc_value_to_string(value);
-    if(!strcmp(message,"ready") || !strcmp(message,"failed")) {
-        stage->ready=!strcmp(message,"ready");
-        gtk_widget_set_opacity(stage->web,stage->ready?1:0);
-        gtk_widget_set_can_target(stage->web,stage->ready);
-        stage_redraw(overlay);
+    if(!strcmp(message,"failed")) { scene_failed(web); return; }
+    if(!strcmp(message,"loaded") && renderer->state==SCENE_LOADING) {
+        renderer->state=SCENE_LOADED;
+        if(overlay) stage_redraw(overlay);
         return;
     }
+    if(!strcmp(message,"ready") && renderer->state==SCENE_LOADED) {
+        renderer->state=SCENE_VISIBLE;
+        g_clear_handle_id(&renderer->timeout,g_source_remove);
+        gboolean animate=TRUE;
+        g_object_get(gtk_widget_get_settings(web),"gtk-enable-animations",&animate,NULL);
+        gtk_widget_set_can_target(web,TRUE);
+        if(animate) {
+            renderer->fade_start=g_get_monotonic_time();
+            gtk_widget_add_tick_callback(web,fade_scene,NULL,NULL);
+        } else gtk_widget_set_opacity(web,1);
+        return;
+    }
+    if(!overlay || renderer->state!=SCENE_VISIBLE) return;
+    KeyboardStage *stage=g_object_get_data(G_OBJECT(overlay),"scene");
     char *end=NULL;
     long index=strtol(message,&end,10);
-    if(!stage->ready || stage->ui->closed || stage->ui->busy ||
+    if(!stage || stage->ui->closed || stage->ui->busy ||
        !gtk_widget_is_sensitive(overlay) || end==message || *end || index<0 || index>=preview_key_count) return;
     if(stage->kind==4) toggle_scene_key(stage->ui,(int)index);
     if(stage->kind==3) gtk_combo_box_set_active_id(GTK_COMBO_BOX(stage->ui->keymap_key),message);
 }
 
-static void mount_scene(GtkWidget *overlay,gpointer data) {
-    KeyboardStage *stage=data;
-    if(stage->web) return;
+static GtkWidget *preload_scene(GtkWidget *window) {
     g_autofree char *exe=g_file_read_link("/proc/self/exe",NULL);
-    if(!exe) return;
+    if(!exe) return NULL;
     g_autofree char *dir=g_path_get_dirname(exe);
     g_autofree char *file=g_build_filename(dir,"F75","index.html",NULL);
     if(!g_file_test(file,G_FILE_TEST_IS_REGULAR)) {
-        if(!g_path_is_absolute(__FILE__)) return;
+        if(!g_path_is_absolute(__FILE__)) return NULL;
         g_autofree char *source=g_path_get_dirname(__FILE__);
         g_free(file);
         file=g_build_filename(source,"..","AulaF75MaxDriver","Resources","F75","index.html",NULL);
-        if(!g_file_test(file,G_FILE_TEST_IS_REGULAR)) return;
+        if(!g_file_test(file,G_FILE_TEST_IS_REGULAR)) return NULL;
     }
     g_autofree char *uri=g_filename_to_uri(file,NULL,NULL);
-    stage->web=webkit_web_view_new();
-    WebKitWebView *web=WEBKIT_WEB_VIEW(stage->web);
+    if(!uri) return NULL;
+    GtkWidget *widget=webkit_web_view_new();
+    // Keep the same WebGL context alive while moving between GTK overlays.
+    g_object_set_data_full(G_OBJECT(window),"keyboard-web",g_object_ref_sink(widget),g_object_unref);
+    SceneRenderer *renderer=g_new0(SceneRenderer,1);
+    g_object_set_data_full(G_OBJECT(widget),"renderer",renderer,free_renderer);
+    renderer->timeout=g_timeout_add_seconds(30,scene_timeout,widget);
+    WebKitWebView *web=WEBKIT_WEB_VIEW(widget);
+    const GdkRGBA transparent={0,0,0,0};
+    webkit_web_view_set_background_color(web,&transparent);
     WebKitSettings *settings=webkit_web_view_get_settings(web);
     webkit_settings_set_enable_webgl(settings,TRUE);
     webkit_settings_set_allow_file_access_from_file_urls(settings,TRUE);
     WebKitUserContentManager *manager=webkit_web_view_get_user_content_manager(web);
-    g_signal_connect_object(manager,"script-message-received::aula",G_CALLBACK(scene_message),overlay,0);
+    g_signal_connect_object(manager,"script-message-received::aula",G_CALLBACK(scene_message),widget,0);
     webkit_user_content_manager_register_script_message_handler(manager,"aula",NULL);
-    gtk_widget_set_can_target(stage->web,FALSE);
-    gtk_widget_set_opacity(stage->web,0);
-    gtk_overlay_add_overlay(GTK_OVERLAY(overlay),stage->web);
+    gtk_widget_set_can_target(widget,FALSE);
+    // GTK skips snapshots at zero opacity, stalling WebKit’s first animation frame.
+    gtk_widget_set_opacity(widget,1.0/255);
+    g_signal_connect_swapped(web,"web-process-terminated",G_CALLBACK(scene_failed),widget);
     webkit_web_view_load_uri(web,uri);
+    return widget;
+}
+
+static void mount_scene(GtkWidget *overlay,gpointer data) {
+    KeyboardStage *stage=data;
+    if(uses_cairo(stage)) return;
+    GtkWidget *web=stage->ui->keyboard_web;
+    GtkWidget *previous=gtk_widget_get_parent(web);
+    if(previous!=overlay) {
+        if(previous) gtk_overlay_remove_overlay(GTK_OVERLAY(previous),web);
+        gtk_overlay_add_overlay(GTK_OVERLAY(overlay),web);
+        stage->reset_image=TRUE;
+    }
+    stage_redraw(overlay);
 }
 
 static void scene_updated(GObject *web,GAsyncResult *result,gpointer data) {
@@ -187,11 +272,10 @@ static void scene_updated(GObject *web,GAsyncResult *result,gpointer data) {
     g_clear_object(&value);
     s->pending=FALSE;
     if(error) {
-        s->ready=FALSE;
-        gtk_widget_set_visible(GTK_WIDGET(web),FALSE);
+        scene_failed(GTK_WIDGET(web));
         g_error_free(error);
     }
-    if(!s->ready || s->resend) gtk_widget_queue_draw(GTK_WIDGET(area));
+    if(s->resend) gtk_widget_queue_draw(GTK_WIDGET(area));
     g_object_unref(area);
 }
 
@@ -210,8 +294,9 @@ static void update_scene(GtkDrawingArea *area,KeyboardStage *stage,const uint32_
     GdkPixbuf *frame=NULL;
     if(stage->kind==2 && stage->ui->display_frames && stage->ui->display_frames->len)
         frame=g_ptr_array_index(stage->ui->display_frames,stage->ui->current_frame);
-    if(frame==stage->last_frame) g_string_append(js,"null");
+    if(!stage->reset_image && frame==stage->last_frame) g_string_append(js,"null");
     else {
+        stage->reset_image=FALSE;
         g_set_object(&stage->last_frame,frame);
         g_autofree char *bytes=NULL;
         gsize size=0;
@@ -220,9 +305,9 @@ static void update_scene(GtkDrawingArea *area,KeyboardStage *stage,const uint32_
             g_string_append_printf(js,"'%s'",encoded);
         } else g_string_append(js,"''");
     }
-    g_string_append(js,")");
+    g_string_append_printf(js,",{section:%d})",stage->kind);
     stage->pending=TRUE;
-    webkit_web_view_evaluate_javascript(WEBKIT_WEB_VIEW(stage->web),js->str,-1,NULL,NULL,NULL,
+    webkit_web_view_evaluate_javascript(WEBKIT_WEB_VIEW(stage->ui->keyboard_web),js->str,-1,NULL,NULL,NULL,
                                         scene_updated,g_object_ref(area));
     g_string_free(js,TRUE);
 }
@@ -270,7 +355,12 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
         palette[i]=selected ? 0x1000000 : 0;
         for(int j=0;j<3;j++) palette[i]|=(uint32_t)CLAMP(colors[i][j]*255,0,255)<<(16-j*8);
     }
-    if(stage->ready) { update_scene(area,stage,palette); return; }
+    if(!uses_cairo(stage)) {
+        GtkWidget *web=stage->ui->keyboard_web;
+        if(gtk_widget_get_parent(web)==stage->overlay && renderer_for(web)->state!=SCENE_LOADING)
+            update_scene(area,stage,palette);
+        return;
+    }
     if(!stage_geometry(stage,width,height)) return;
     cairo_surface_flush(stage->frame);
     uint32_t *pixels=(uint32_t *)cairo_image_surface_get_data(stage->frame);
@@ -339,6 +429,7 @@ static GtkWidget *keyboard_stage(AulaLinuxUI *ui, int kind, int height) {
     add_class(area,"keyboard-stage");
     gtk_widget_set_tooltip_text(area,"Ctrl + ↕  ·  F75 by keshavV20 (adapted) · CC BY 4.0");
     GtkWidget *overlay=gtk_overlay_new();
+    stage->overlay=overlay;
     gtk_overlay_set_child(GTK_OVERLAY(overlay),area);
     g_object_set_data(G_OBJECT(overlay),"scene",stage);
     g_signal_connect(overlay,"map",G_CALLBACK(mount_scene),stage);

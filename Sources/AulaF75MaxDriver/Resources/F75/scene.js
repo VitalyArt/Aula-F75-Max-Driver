@@ -1,5 +1,5 @@
 // One offline Filament scene for WebKitGTK, WKWebView and Android WebView.
-// The native bridge accepts only ready/failure and an index into the exported keyboard.
+// The native bridge accepts only load status and an index into the exported keyboard.
 'use strict';
 function notify(message) {
     if (window.Aula) window.Aula.post(String(message));
@@ -33,16 +33,17 @@ async function boot() {
     Filament.init([], () => start(Filament,binary,meta));
 }
 function start(F,binary,meta) {
-    const engine = F.Engine.create(board);
+    const engine = F.Engine.create(board, {alpha:true});
     const scene = engine.createScene(), view = engine.createView();
     const renderer = engine.createRenderer(), swap = engine.createSwapChain();
     const entity = () => F.EntityManager.get().create();
     const camera = engine.createCamera(entity());
     view.setScene(scene);
+    view.setBlendMode(F.View$BlendMode.TRANSLUCENT);
     view.setCamera(camera);
     view.setMultiSampleAntiAliasingOptions({enabled:true,sampleCount:4});
     view.setBloomOptions({enabled:true,strength:0.105,levels:5,resolution:256});
-    renderer.setClearOptions({clear:true,clearColor:[.009,.010,.012,1]});
+    renderer.setClearOptions({clear:true,clearColor:[0,0,0,0]});
     camera.setExposureDirect(1);
     for(const [direction,intensity] of [[[.6,-.55,-1],4.3]]) {
         const light = entity();
@@ -79,10 +80,15 @@ function start(F,binary,meta) {
         frames=Math.max(count,frames);
         if(!pending) { pending=true; requestAnimationFrame(draw); }
     }
+    let applied=false, announced=false;
     function draw() {
         pending=false;
         if (!board.width || !board.height) return;
         renderer.render(swap,view);
+        if(applied && !announced && innerWidth && innerHeight) {
+            announced=true;
+            requestAnimationFrame(()=>notify('ready'));
+        }
         if(--frames>0) redraw(frames);
     }
     function pose() {
@@ -165,6 +171,11 @@ function start(F,binary,meta) {
     }
     function apply(rgb,selected=[],image='',status={}) {
         if (status.reset!==undefined && status.reset!==lastReset) {lastReset=status.reset;reset();}
+        if(panel.section!==status.section) {
+            lcd.style.display='none';
+            active.clear();
+        }
+        applied=true;
         panel=status;
         for(let i=0;i<keys.length;i++) {
             const v=rgb[i]||0, on=selected.includes(i);
@@ -208,9 +219,8 @@ function start(F,binary,meta) {
         window.apply=apply;
         window.addEventListener('resize',pose);
         pose();
-        apply(keys.map((_,i)=>[0xff4040,0xff9d22,0xf1ff55,0x45ff99,0x42ccff,0x7171ff,0xff55ff][Math.floor(i%14/2)]));
         setInterval(clock,1000);
-        notify('ready');
+        notify('loaded');
     },null,null,1);
 }
 boot().catch(fail);
