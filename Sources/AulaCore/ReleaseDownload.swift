@@ -5,15 +5,54 @@ import FoundationNetworking
 
 public enum ReleaseDownloadError: Error { case invalidAsset, invalidResponse, checksumMismatch, incompatiblePackage }
 
+/// A session delegate is required on Linux; task.delegate alone does not deliver
+/// streaming data callbacks in FoundationNetworking.
+private final class ReleaseTransferSession: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    // Keep the curl multi-handle alive for the process lifetime. Destroying a
+    // per-download session can abort in FoundationNetworking's _MultiHandle
+    // deinit on Linux. Only active transfers are retained in the routing table.
+    static let shared = ReleaseTransferSession()
+    private let lock = NSLock()
+    private var transfers: [Int: ReleaseTransfer] = [:]
+    private var session: URLSession!
+
+    private override init() {
+        super.init()
+        session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+    }
+    func task(for request: URLRequest, transfer: ReleaseTransfer) -> URLSessionDataTask {
+        let task = session.dataTask(with: request)
+        lock.lock(); transfers[task.taskIdentifier] = transfer; lock.unlock()
+        return task
+    }
+    private func transfer(for task: URLSessionTask, remove: Bool = false) -> ReleaseTransfer? {
+        lock.lock(); defer { lock.unlock() }
+        return remove ? transfers.removeValue(forKey: task.taskIdentifier) : transfers[task.taskIdentifier]
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+        guard let transfer = transfer(for: dataTask) else { completionHandler(.cancel); return }
+        transfer.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        transfer(for: dataTask)?.urlSession(session, dataTask: dataTask, didReceive: data)
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        transfer(for: task, remove: true)?.urlSession(session, task: task, didCompleteWithError: error)
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        guard let transfer = transfer(for: task) else { completionHandler(nil); return }
+        transfer.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request, completionHandler: completionHandler)
+    }
+}
+
 /// Stream data ourselves: FoundationNetworking download tasks can duplicate bytes
 /// when a task delegate and the async download API are combined on Linux.
-private final class ReleaseTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class ReleaseTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private let file: FileHandle
     private let expectedSize: Int64?
     private let progress: @Sendable (Double?) -> Void
     private var continuation: CheckedContinuation<Void, Error>?
-    private var session: URLSession?
     private var task: URLSessionDataTask?
     private var cancelled = false
     // The following fields are accessed only on the session's serial delegate queue.
@@ -37,9 +76,7 @@ private final class ReleaseTransfer: NSObject, URLSessionDataDelegate, @unchecke
                     lock.unlock(); continuation.resume(throwing: CancellationError()); return
                 }
                 self.continuation = continuation
-                let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
-                self.session = session
-                let task = session.dataTask(with: request)
+                let task = ReleaseTransferSession.shared.task(for: request, transfer: self)
                 self.task = task
                 lock.unlock()
                 task.resume()
@@ -75,10 +112,9 @@ private final class ReleaseTransfer: NSObject, URLSessionDataDelegate, @unchecke
         do { try file.close() } catch { resultError = resultError ?? error }
         lock.lock()
         let continuation = continuation
-        self.continuation = nil; self.task = nil; self.session = nil
+        self.continuation = nil; self.task = nil
         let cancelled = cancelled
         lock.unlock()
-        session.finishTasksAndInvalidate()
         if cancelled { continuation?.resume(throwing: CancellationError()) }
         else if let error = resultError { continuation?.resume(throwing: error) }
         else { continuation?.resume() }
