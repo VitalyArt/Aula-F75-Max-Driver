@@ -46,5 +46,8 @@ for color, delay in [(0, 10), (1, 20)]:
     data += b'\x02\x02' + bytes([0x44 if color == 0 else 0x4c, 0x01]) + b'\x00'
 open(sys.argv[1], 'wb').write(data + b'\x3b')
 PY
+if [[ "${AULA_TEST_WEBGL:-0}" == 1 ]]; then
+    ln -s "$PWD/Sources/AulaF75MaxDriver/Resources/F75" "$test_dir/F75"
+fi
 dbus-run-session --config-file="$test_dir/session.conf" -- xvfb-run -a -s '-screen 0 1200x900x24' "$test_dir/ui-test" "$test_dir/still.bmp" "$test_dir/animated.gif"
 printf 'Screenshots and test artifacts: %s\n' "$test_dir"

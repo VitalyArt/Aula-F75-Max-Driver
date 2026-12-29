@@ -26,7 +26,7 @@ struct LightingView: View {
                     previewStatus
                     stage
                     VStack(spacing: 16) {
-                        StageBackdrop {
+                        StageBackdrop(showsEffectsBackground: true) {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(L10n.text("Effects") + " · " + WirelessAulaLabels.rgbModeTitle(model.rgbMode))
                                     .font(.headline)
@@ -106,6 +106,7 @@ struct LightingView: View {
                 KeyboardStageView(settings: model.lightingSettings, scrollsPage: true)
                     .frame(height: height)
             }
+            .background(Color(nsColor: .windowBackgroundColor))
             .offset(y: pinned)
         }
         .frame(height: 320)

@@ -285,6 +285,38 @@ int main(int argc,char **argv) {
     activate(app,NULL); GtkWindow *window=gtk_application_get_active_window(app); assert(window);
     AulaLinuxUI *ui=g_object_get_data(G_OBJECT(window),"aula-ui");
     pump(150); assert(preview_key_count==80); assert(ui->profile_count==3);
+    if(g_strcmp0(g_getenv("AULA_TEST_WEBGL"),"1")==0) {
+        assert(ui->keyboard_web);
+        GtkWidget *web=ui->keyboard_web;
+        SceneRenderer *renderer=renderer_for(web);
+        assert(gtk_widget_get_parent(web)==ui->home_stage);
+        KeyboardStage *home=g_object_get_data(G_OBJECT(ui->home_stage),"scene");
+        assert(!home->frame);
+        choose_page(ui,1);
+        gint64 deadline=g_get_monotonic_time()+32*G_USEC_PER_SEC;
+        while(renderer->state<SCENE_VISIBLE && g_get_monotonic_time()<deadline) pump(20);
+
+        assert(renderer->state==SCENE_VISIBLE);
+        pump(350);
+        assert(gtk_widget_get_parent(web)==ui->lighting_stage);
+        assert(gtk_widget_get_opacity(web)==1);
+        screenshot(ui,"web-lighting.png");
+        gint64 first_fade=renderer->fade_start;
+        gtk_stack_set_visible_child_name(GTK_STACK(ui->lighting_tabs),"per-key"); pump(300);
+        assert(gtk_widget_get_parent(web)==ui->per_key_stage);
+        gtk_stack_set_visible_child_name(GTK_STACK(ui->lighting_tabs),"effects"); pump(300);
+        assert(gtk_widget_get_parent(web)==ui->lighting_stage);
+        choose_page(ui,2); pump(350);
+        assert(gtk_widget_get_parent(web)==ui->screen_stage);
+        choose_page(ui,0); pump(350);
+        assert(gtk_widget_get_parent(web)==ui->home_stage);
+        assert(!home->frame && gtk_widget_get_opacity(web)==1);
+        assert(renderer->fade_start==first_fade);
+        screenshot(ui,"web-home.png");
+        scene_failed(web);
+        pump(150);
+        assert(home->frame);
+    }
     GtkComboBox *theme = GTK_COMBO_BOX(ui->theme_combo);
     assert(g_str_equal(gtk_combo_box_get_active_id(theme), "system"));
     for (int dark = 1; dark >= 0; --dark) {
@@ -574,6 +606,10 @@ int main(int argc,char **argv) {
     graphene_rect_t pinned;
     assert(gtk_widget_compute_bounds(ui->lighting_stage, GTK_WIDGET(lighting_scroll), &pinned));
     assert(fabs(pinned.origin.y) < 2 && pinned.size.height == 100);
+    graphene_rect_t card;
+    assert(gtk_widget_compute_bounds(gtk_widget_get_parent(ui->effect_flow), GTK_WIDGET(lighting_scroll), &card));
+    assert(pinned.origin.x > card.origin.x);
+    assert(pinned.origin.x + pinned.size.width < card.origin.x + card.size.width);
     assert(gtk_widget_get_mapped(ui->effect_flow));
     assert(gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(ui->effect_flow), 19));
     screenshot(ui,"lighting-controls.png");

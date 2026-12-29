@@ -10,10 +10,15 @@ The exported model contains 351 nodes and 346,272 triangles. Each of the 80 keys
 
 - macOS uses [SceneKit](../Sources/AulaF75MaxDriver/Keyboard/Keyboard3D.swift) with [the GLB reader](../Sources/AulaF75MaxDriver/Keyboard/F75Model.swift). The content behind the keyboard stays visible through the transparent view. The app reuses geometry and gives each view independent materials. Drag to rotate, pinch or scroll the wheel to zoom, and use the reset button to return home.
 - Linux uses [Filament 1.53.4](../Sources/AulaF75MaxDriver/Resources/F75/Filament-LICENSE.txt) in WebKitGTK. The scripts, WebAssembly and mesh ship locally. GTK requires webkitgtk-6.0. Drag to rotate, scroll to zoom and double-click to reset.
+- Each Linux window preloads one WebKit view and moves it between previews. The first frame uses the active page’s settings and fades in over 200 ms when GTK animations are enabled. Subsequent page changes preserve rotation and zoom. Cairo is reserved for missing assets, renderer errors or a startup timeout.
 - Without WebGL 2, Linux can use the previous software renderer and its [quantized geometry](../scripts/export-f75.swift) from the same source scene. This path has lower material fidelity.
 - Lighting, tone mapping, antialiasing and reflections can differ between SceneKit and Filament. Identical assets do not guarantee pixel parity. RGB and LCD updates use native application state. Camera gestures do not send device commands.
 
+![Linux Lighting preview with the shared Filament scene](F75-linux-preview.png)
+
 ## Reproduction
+
+On Linux, run `AULA_TEST_WEBGL=1 make linux-test` with WebGL 2 support to exercise the packaged scene, page changes and forced fallback under Xvfb. The default GTK test runs without the model assets.
 
 Run the [exporter](../scripts/export-glb.swift) on macOS with the reference scene and verify the result.
 
