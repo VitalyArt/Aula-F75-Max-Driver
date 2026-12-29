@@ -11,4 +11,8 @@
     <string name="display_preview">Vista previa de la pantalla del teclado</string>
     <string name="refresh_battery">Actualizar batería</string>
     <string name="sync_clock">Sincronizar reloj</string>
+    <string name="app_theme">Tema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="theme_system">Sistema</string>
 </resources>

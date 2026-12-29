@@ -9,6 +9,7 @@ class MainActivity : AppCompatActivity() {
     private val viewModel: AulaViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(AppTheme.load(this).mode)
         AndroidLanguageManager.applyLanguage(AndroidLanguageManager.loadLanguageCode(this))
         super.onCreate(savedInstanceState)
         setContent {

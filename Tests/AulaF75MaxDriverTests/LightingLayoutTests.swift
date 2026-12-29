@@ -29,18 +29,23 @@ final class LightingLayoutTests: XCTestCase {
         }
         settle()
         let scroll = try XCTUnwrap(find(NSScrollView.self, in: host))
+        // A non-overlay scrollbar takes space away from the keyboard preview.
+        func viewportCenterX() -> CGFloat {
+            let viewport = scroll.contentView
+            return viewport.convert(viewport.bounds, to: host).midX
+        }
         let scene = try XCTUnwrap(find(KeyboardScene.self, in: host))
         for width: CGFloat in [600, 1200, 1600] {
             window.setContentSize(NSSize(width: width, height: 500))
             settle()
             let full = scene.convert(scene.bounds, to: host)
-            XCTAssertEqual(full.midX, host.bounds.midX, accuracy: 2)
+            XCTAssertEqual(full.midX, viewportCenterX(), accuracy: 2)
             scroll.contentView.scroll(to: NSPoint(x: 0, y: 550))
             settle()
             let compact = scene.convert(scene.bounds, to: host)
             XCTAssertLessThan(compact.height, full.height)
             XCTAssertTrue(host.bounds.contains(compact))
-            XCTAssertEqual(compact.midX, host.bounds.midX, accuracy: 2)
+            XCTAssertEqual(compact.midX, viewportCenterX(), accuracy: 2)
             XCTAssertTrue(find(KeyboardScene.self, in: host) === scene)
             scroll.contentView.scroll(to: .zero)
             settle()

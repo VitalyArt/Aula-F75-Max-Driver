@@ -1,12 +1,34 @@
 import AppKit
 import SwiftUI
 
+enum AppTheme: String, CaseIterable {
+    case system, light, dark
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .system: L10n.text("System default")
+        case .light: L10n.text("Light")
+        case .dark: L10n.text("Dark")
+        }
+    }
+}
+
 @main
 struct AulaF75MaxDriverApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppViewModel()
     @StateObject private var profiles = LightingProfileStore()
+
+    @AppStorage("app.theme") private var theme: AppTheme = .system
 
     var body: some Scene {
         Window("Aula F75 Max Driver", id: "main") {
@@ -18,6 +40,7 @@ struct AulaF75MaxDriverApp: App {
                     UpdateStore.shared.checkIfDue()
                 }
                 .onChange(of: scenePhase) { _, phase in if phase == .active { UpdateStore.shared.checkIfDue() } }
+                .preferredColorScheme(theme.colorScheme)
                 .environmentObject(model)
                 .environmentObject(profiles)
         }

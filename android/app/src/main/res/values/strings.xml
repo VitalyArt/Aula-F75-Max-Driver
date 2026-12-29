@@ -148,4 +148,8 @@
     <string name="custom_macro_overwrite">Applying replaces the layer and the keyboard’s macro library with your local profile.</string>
     <string name="custom_per_key">Per key</string>
     <string name="custom_effects">Effects</string>
+    <string name="app_theme">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">System</string>
 </resources>

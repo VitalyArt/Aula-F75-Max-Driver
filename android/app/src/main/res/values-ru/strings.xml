@@ -91,4 +91,8 @@
     <string name="custom_macro_overwrite">Применение заменит слой и библиотеку макросов клавиатуры локальным профилем.</string>
     <string name="custom_per_key">По клавишам</string>
     <string name="custom_effects">Эффекты</string>
+    <string name="app_theme">Тема</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_system">Системная</string>
 </resources>

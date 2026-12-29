@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -295,6 +296,7 @@ private fun AppHeader(
     inContent: Boolean
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var themeMenuExpanded by remember { mutableStateOf(false) }
     var languageMenuExpanded by remember { mutableStateOf(false) }
     val title = when (destination) {
         AulaDestination.KEYMAP -> stringResource(R.string.keymap_title)
@@ -342,6 +344,11 @@ private fun AppHeader(
                             onClick = { menuExpanded = false; onOpenGuide() }
                         )
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.app_theme)) },
+                            leadingIcon = { Icon(Icons.Outlined.Contrast, null) },
+                            onClick = { menuExpanded = false; themeMenuExpanded = true }
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.app_language)) },
                             leadingIcon = { Icon(Icons.Outlined.Language, null) },
                             onClick = { menuExpanded = false; languageMenuExpanded = true }
@@ -352,6 +359,22 @@ private fun AppHeader(
                             enabled = !state.isWorking,
                             onClick = { menuExpanded = false; onRefresh() }
                         )
+                    }
+                    DropdownMenu(themeMenuExpanded, onDismissRequest = { themeMenuExpanded = false }) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val selected = AppTheme.load(context)
+                        AppTheme.entries.forEach { theme ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(theme.label)) },
+                                leadingIcon = {
+                                    androidx.compose.material3.RadioButton(selected = theme == selected, onClick = null)
+                                },
+                                onClick = {
+                                    themeMenuExpanded = false
+                                    theme.select(context)
+                                }
+                            )
+                        }
                     }
                     DropdownMenu(languageMenuExpanded, onDismissRequest = { languageMenuExpanded = false }) {
                         availableLanguages.forEach { language ->
@@ -387,10 +410,11 @@ internal fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable ()
 
 @Composable
 internal fun DeviceRequirementNote(@StringRes message: Int) {
+    val warning = if (androidx.compose.foundation.isSystemInDarkTheme()) ConnectionWarning else Color(0xFF924600)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
-        color = ConnectionWarning.copy(alpha = 0.15f),
+        color = warning.copy(alpha = 0.15f),
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Row(
@@ -398,7 +422,7 @@ internal fun DeviceRequirementNote(@StringRes message: Int) {
             horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.Warning, contentDescription = null, tint = ConnectionWarning)
+            Icon(Icons.Filled.Warning, contentDescription = null, tint = warning)
             Text(stringResource(message), style = MaterialTheme.typography.bodySmall)
         }
     }

@@ -11,4 +11,8 @@
     <string name="display_preview">Пернетақта экранын алдын ала қарау</string>
     <string name="refresh_battery">Батарея деңгейін жаңарту</string>
     <string name="sync_clock">Сағатты синхрондау</string>
+    <string name="app_theme">Тақырып</string>
+    <string name="theme_light">Ашық</string>
+    <string name="theme_dark">Қараңғы</string>
+    <string name="theme_system">Жүйелік</string>
 </resources>
