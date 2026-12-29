@@ -233,6 +233,7 @@ typedef struct {
     GtkWidget *response_level;
     GtkWidget *sleep_time;
     GtkWidget *language_combo;
+    GtkWidget *theme_combo;
     GtkWindow *window;
     GtkApplication *app;
     int selected_language_index;
@@ -956,6 +957,7 @@ static GtkWidget *wrapping_flow(int max, int spacing) {
 }
 
 #include "LinuxUpdates.inc"
+#include "LinuxTheme.inc"
 
 static void activate(GtkApplication *app, gpointer user_data) {
     (void)user_data;
@@ -965,6 +967,7 @@ static void activate(GtkApplication *app, gpointer user_data) {
             return;
         }
     }
+    init_theme();
     install_css(); install_icon_search_path();
     AulaLinuxUI *ui=g_new0(AulaLinuxUI,1);
     ui->battery_socket = -1;
@@ -1284,11 +1287,13 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_box_append(GTK_BOX(game),ui->game_mode_button); gtk_box_append(GTK_BOX(game),ui->restore_command_button);
 
     create_updates(pages[4],detail,ui);
-    GtkWidget *general=NULL; GtkWidget *general_panel=make_panel("General","Language","emblem-system-symbolic",&general); gtk_box_append(GTK_BOX(pages[4]),general_panel);
+    GtkWidget *general=NULL; GtkWidget *general_panel=make_panel("General","Language and theme","emblem-system-symbolic",&general); gtk_box_append(GTK_BOX(pages[4]),general_panel);
     ui->language_combo=gtk_combo_box_text_new(); append_language_items(GTK_COMBO_BOX_TEXT(ui->language_combo));
     char language[32]={0}; aula_linux_current_language_code(language,sizeof(language)); ui->selected_language_index=language_index_for_code(language);
     gtk_combo_box_set_active(GTK_COMBO_BOX(ui->language_combo),ui->selected_language_index); g_signal_connect(ui->language_combo,"changed",G_CALLBACK(on_language_changed),ui);
     gtk_box_append(GTK_BOX(general),setting_row("Language",ui->language_combo));
+    ui->theme_combo = theme_selector();
+    gtk_box_append(GTK_BOX(general), setting_row("Theme", ui->theme_combo));
     GtkWidget *danger=NULL; GtkWidget *danger_panel=make_panel("Danger Zone","Clears uploaded screen images and resets keyboard settings changed by this app.","dialog-warning-symbolic",&danger);
     ui->factory_reset_button=make_button("Factory Reset Keyboard…","edit-delete-symbolic"); add_class(ui->factory_reset_button,"destructive-action");
     g_signal_connect(ui->factory_reset_button,"clicked",G_CALLBACK(confirm_reset),ui);

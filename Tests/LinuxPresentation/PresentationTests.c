@@ -285,6 +285,20 @@ int main(int argc,char **argv) {
     activate(app,NULL); GtkWindow *window=gtk_application_get_active_window(app); assert(window);
     AulaLinuxUI *ui=g_object_get_data(G_OBJECT(window),"aula-ui");
     pump(150); assert(preview_key_count==80); assert(ui->profile_count==3);
+    GtkComboBox *theme = GTK_COMBO_BOX(ui->theme_combo);
+    assert(g_str_equal(gtk_combo_box_get_active_id(theme), "system"));
+    for (int dark = 1; dark >= 0; --dark) {
+        const char *choice = dark ? "dark" : "light";
+        assert(gtk_combo_box_set_active_id(theme, choice));
+        gboolean applied = FALSE;
+        g_object_get(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", &applied, NULL);
+        assert(applied == dark);
+        g_autofree char *saved = NULL;
+        if (theme_preferences) saved = g_settings_get_string(theme_preferences, "theme");
+        else assert(g_file_get_contents(theme_path, &saved, NULL, NULL));
+        assert(g_str_equal(saved, choice));
+    }
+    assert(gtk_combo_box_set_active_id(theme, "system"));
     test_battery_tray_updates(ui);
     KeyboardStage *stage=g_object_get_data(G_OBJECT(ui->home_stage),"scene");
     for(int n=0;n<12;n++) {
