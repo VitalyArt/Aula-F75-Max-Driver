@@ -40,7 +40,10 @@ chmod a+w "$report_dir"
 cat > "$report_dir/launch.sh" <<'SH'
 #!/bin/bash
 set -euo pipefail
-AulaF75MaxDriverLinux > "$REPORT_DIR/app-stdout.log" 2> "$REPORT_DIR/app-stderr.log" &
+# Docker blocks the nested namespaces WebKitGTK needs for its D-Bus proxy.
+# Limit this override to the installed app in this disposable test container.
+WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+    AulaF75MaxDriverLinux > "$REPORT_DIR/app-stdout.log" 2> "$REPORT_DIR/app-stderr.log" &
 app_pid=$!
 trap 'kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true' EXIT
 for attempt in $(seq 1 30); do
