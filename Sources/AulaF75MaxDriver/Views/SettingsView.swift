@@ -15,15 +15,6 @@ struct SettingsView: View {
                     VStack(spacing: 16) {
                         generalCard
                         UpdatesCard()
-                        GroupBox {
-                            HStack {
-                                Link("F75 · keshavV20", destination: URL(string: "https://sketchfab.com/3d-models/aula-f75-mechanical-keyboard-5a8f600bae924cbbb2fe9af2b0b3c5ac")!)
-                                Link("CC BY 4.0", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
-                                Spacer()
-                            }
-                        } label: {
-                            Label("AULA F75 Max · 3D", systemImage: "cube")
-                        }
                     }
                     dangerCard
                 }

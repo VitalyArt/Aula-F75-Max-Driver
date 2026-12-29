@@ -37,7 +37,6 @@ struct Keyboard3D: NSViewRepresentable {
     let colors: [String: Color]
     let selected: Set<String>
     let frames: [ScreenPreviewFrame]
-    let reset: Int
     let battery: Int?
     let panel: PanelStatus
     let select: (KeyboardKey) -> Void
@@ -51,7 +50,7 @@ struct Keyboard3D: NSViewRepresentable {
         view.isScreenPreview = isScreenPreview
         view.select = select
         view.setFrames(frames)
-        view.refresh(colors, selected, view.playbackImage(), reset, battery, panel)
+        view.refresh(colors, selected, view.playbackImage(), battery, panel)
     }
 }
 
@@ -70,7 +69,6 @@ final class KeyboardScene: SCNView {
     private var previousPanel: PanelStatus?
     private var signal = SCNMaterial()
     private var display = SCNMaterial()
-    private var lastReset = 0
     private var start = CGPoint.zero
     private var initial = SCNVector3Zero
     var isScreenPreview = false
@@ -436,11 +434,7 @@ final class KeyboardScene: SCNView {
         finish.multiply.intensity = 0.76
     }
 
-    func refresh(_ colors: [String: Color], _ selected: Set<String>, _ screen: CGImage?, _ reset: Int, _ battery: Int? = nil, _ panel: PanelStatus = PanelStatus()) {
-        if lastReset != reset {
-            lastReset = reset
-            home()
-        }
+    func refresh(_ colors: [String: Color], _ selected: Set<String>, _ screen: CGImage?, _ battery: Int? = nil, _ panel: PanelStatus = PanelStatus()) {
         // Keep LCD playback live, but defer clock drawing and RGB material
         // changes while the user rotates the board.
         if isScreenPreview && dragged {

@@ -25,15 +25,25 @@ struct LightingView: View {
                     DeviceRequirementNote(.keyboardConfiguration)
                     previewStatus
                     stage
-                    StageBackdrop {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(L10n.text("Effects") + " · " + WirelessAulaLabels.rgbModeTitle(model.rgbMode))
-                                .font(.headline)
-                            effectStrip
+                    VStack(spacing: 16) {
+                        StageBackdrop {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(L10n.text("Effects") + " · " + WirelessAulaLabels.rgbModeTitle(model.rgbMode))
+                                    .font(.headline)
+                                effectStrip
+                            }
+                        }
+                        controls
+                        ProfilesPanel()
+                    }
+                    .mask {
+                        // Clip the whole settings column, including its backgrounds,
+                        // before it reaches either rounded corner of the pinned card.
+                        GeometryReader { proxy in
+                            let top = proxy.frame(in: .named("lightingScroll")).minY
+                            Rectangle().offset(y: max(0, Self.compactHeight + 40 + 16 - top))
                         }
                     }
-                    controls
-                    ProfilesPanel()
                 case .perKey:
                     PerKeyLightingView()
                 case .reactive:
@@ -85,16 +95,17 @@ struct LightingView: View {
         .animation(.easeInOut(duration: 0.2), value: model.hasUnappliedLighting)
     }
 
+    private static let compactHeight: CGFloat = 96
+
     // Keep a constant slot in the scroll content so resizing never changes the scroll offset.
     private var stage: some View {
         GeometryReader { proxy in
             let pinned = max(0, -proxy.frame(in: .named("lightingScroll")).minY)
-            let height = max(96, 280 - pinned)
+            let height = max(Self.compactHeight, 280 - pinned)
             StageBackdrop {
                 KeyboardStageView(settings: model.lightingSettings, scrollsPage: true)
                     .frame(height: height)
             }
-            .background(.background)
             .offset(y: pinned)
         }
         .frame(height: 320)

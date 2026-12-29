@@ -26,38 +26,49 @@ struct KeyboardStageView: View {
     private let padding = CGSize(width: 0.55, height: 0.5)
 
     @EnvironmentObject private var model: AppViewModel
-    @State private var reset = 0
 
     var body: some View {
-        VStack(alignment: scrollsPage ? .center : .trailing, spacing: 4) {
-            HStack {
-                Spacer()
-                Button { reset += 1 } label: { Image(systemName: "arrow.counterclockwise") }
-            }.font(.caption)
-            TimelineView(.periodic(from: .now, by: screenFrames.count > 1 ? 1.0 / 30 : (animate ? 1 / Self.framesPerSecond : 1))) { tick in
-                Keyboard3D(isScreenPreview: isScreenPreview, scrollsPage: scrollsPage, colors: glowColors(time: animate ? tick.date.timeIntervalSinceReferenceDate : 1.7),
-                           selected: selectedKeyIDs.union([selectedKeyID].compactMap { $0 }),
-                           frames: screenFrames, reset: reset, battery: model.displayedBatteryPercent,
-                           panel: PanelStatus(usb: model.isWiredDevicePresent,
-                                              bluetooth: model.bluetoothBattery.connected,
-                                              receiver: model.isDonglePresent,
-                                              gameLock: model.isDonglePresent ? model.lastGameLock : nil,
-                                              caps: NSEvent.modifierFlags.contains(.capsLock),
-                                              num: PanelStatus.readNumLock())) { key in
-                    if canSelectKey(key) { onSelectKey?(key) }
-                }
+        if scrollsPage {
+            GeometryReader { proxy in
+                // Scale the composited scene without reallocating its render target
+                // on every scroll event.
+                let height = min(252, proxy.size.width * caseSize.height / caseSize.width)
+                let scale = min(1, max(0, proxy.size.height - 28) / max(1, height))
+                preview
+                    .frame(width: proxy.size.width, height: height)
+                    .scaleEffect(scale)
+                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
             }
-            .aspectRatio(caseSize.width / caseSize.height, contentMode: .fit)
-            .onAppear { isVisible = true }
-            .onDisappear { isVisible = false }
-            .trackingWindowVisibility($isWindowVisible)
-            .accessibilityLabel(L10n.text("Aula F75 Max keyboard preview"))
-            .accessibilityChildren {
-                if let onSelectKey {
-                    ForEach(layout.keys.filter(canSelectKey)) { key in
-                        Button(key.label.isEmpty ? key.id : key.label) { onSelectKey(key) }
-                            .accessibilityAddTraits((key.id == selectedKeyID || selectedKeyIDs.contains(key.id)) ? .isSelected : [])
-                    }
+        } else {
+            preview
+                .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
+
+    private var preview: some View {
+        TimelineView(.periodic(from: .now, by: screenFrames.count > 1 ? 1.0 / 30 : (animate ? 1 / Self.framesPerSecond : 1))) { tick in
+            Keyboard3D(isScreenPreview: isScreenPreview, scrollsPage: scrollsPage, colors: glowColors(time: animate ? tick.date.timeIntervalSinceReferenceDate : 1.7),
+                       selected: selectedKeyIDs.union([selectedKeyID].compactMap { $0 }),
+                       frames: screenFrames, battery: model.displayedBatteryPercent,
+                       panel: PanelStatus(usb: model.isWiredDevicePresent,
+                                          bluetooth: model.bluetoothBattery.connected,
+                                          receiver: model.isDonglePresent,
+                                          gameLock: model.isDonglePresent ? model.lastGameLock : nil,
+                                          caps: NSEvent.modifierFlags.contains(.capsLock),
+                                          num: PanelStatus.readNumLock())) { key in
+                if canSelectKey(key) { onSelectKey?(key) }
+            }
+        }
+        .aspectRatio(caseSize.width / caseSize.height, contentMode: .fit)
+        .onAppear { isVisible = true }
+        .onDisappear { isVisible = false }
+        .trackingWindowVisibility($isWindowVisible)
+        .accessibilityLabel(L10n.text("Aula F75 Max keyboard preview"))
+        .accessibilityChildren {
+            if let onSelectKey {
+                ForEach(layout.keys.filter(canSelectKey)) { key in
+                    Button(key.label.isEmpty ? key.id : key.label) { onSelectKey(key) }
+                        .accessibilityAddTraits((key.id == selectedKeyID || selectedKeyIDs.contains(key.id)) ? .isSelected : [])
                 }
             }
         }
