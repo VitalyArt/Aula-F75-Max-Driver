@@ -63,6 +63,8 @@ fun StagePanel(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
+internal const val KeyboardAspectRatio = 17.1f / 7.4f
+
 /** Cache the expensive cap legends and gradients independently of the RGB frames. */
 private class KeyboardArtwork(val width: Int, val height: Int) {
     val unit = width / 17.1f
@@ -145,7 +147,7 @@ fun KeyboardStage(
             }?.let(onSelectKey)
         }
     }
-    Canvas(modifier.fillMaxWidth().aspectRatio(17.1f/7.4f).then(selection).semantics {contentDescription=description}
+    Canvas(modifier.fillMaxWidth().aspectRatio(KeyboardAspectRatio).then(selection).semantics {contentDescription=description}
         .onGloballyPositioned { coordinates ->
             dimensions=coordinates.size.width to coordinates.size.height
             visible=coordinates.boundsInWindow().overlaps(Rect(0f,0f,view.width.toFloat(),view.height.toFloat()))

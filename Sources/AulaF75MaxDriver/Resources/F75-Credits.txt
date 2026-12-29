@@ -1,0 +1,12 @@
+“aula f75 Mechanical keyboard” by keshavV20
+https://sketchfab.com/3d-models/aula-f75-mechanical-keyboard-5a8f600bae924cbbb2fe9af2b0b3c5ac
+https://sketchfab.com/keshavV20
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Adapted for the AULA F75 Max Driver. Extracted and rescaled the case and rotary dial. Modeled new keycap profiles for the Max. Rebuilt the layout, legends, materials, lighting and display.
+
+Visual references for the black gradient, front-legend version
+https://www.aulastar.com/mechanical-keyboard/465.html
+https://www.aulastar.com/uploads/allimg/20250718/1-250GQ42409235.jpg
+https://www.aulastar.com/uploads/allimg/20250718/1-250GQ43111Y0.jpg

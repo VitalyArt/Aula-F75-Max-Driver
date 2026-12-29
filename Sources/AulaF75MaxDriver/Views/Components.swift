@@ -231,13 +231,13 @@ enum PageLayout {
 
 extension View {
     /// For scrolling pages built from stacks (Home, Lighting, Screen).
-    func pageColumn() -> some View {
+    func pageColumn(alignment: Alignment = .leading) -> some View {
         self
             .padding(.horizontal, PageLayout.horizontalInset)
             .padding(.top, 8)
             .padding(.bottom, PageLayout.bottomClearance)
             .frame(maxWidth: PageLayout.maxContentWidth + PageLayout.horizontalInset * 2, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: alignment)
     }
 }
 

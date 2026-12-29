@@ -50,7 +50,7 @@ static void refresh_keymap_selection(GtkComboBox *combo, gpointer data) {
         gtk_combo_box_set_active(GTK_COMBO_BOX(ui->keymap_action), -1);
     ui->loading_keymap = FALSE;
     update_keymap_controls(ui);
-    gtk_widget_queue_draw(ui->keymap_stage);
+    stage_redraw(ui->keymap_stage);
 }
 
 static void on_keymap_action(GtkComboBox *combo, gpointer data) {
@@ -79,19 +79,11 @@ static void on_keymap_restore(GtkButton *button, gpointer data) {
 static void on_keymap_preview_click(GtkGestureClick *gesture, int presses, double x, double y, gpointer data) {
     (void)gesture; (void)presses;
     AulaLinuxUI *ui = data;
-    int width = gtk_widget_get_width(ui->keymap_stage), height = gtk_widget_get_height(ui->keymap_stage);
-    double unit = fmin((width-32.)/17.1, (height-24.)/7.4);
-    if (unit <= 0) return;
-    x = (x - (width - unit*17.1)/2)/unit - .55;
-    y = (y - (height - unit*7.4)/2)/unit - .5;
-    for (int i = 0; i < preview_key_count; i++) {
-        PreviewKey key = preview_keys[i];
-        if (x < key.x || x >= key.x + key.w || y < key.y || y >= key.y + key.h) continue;
-        char id[16];
-        snprintf(id, sizeof(id), "%d", i);
-        gtk_combo_box_set_active_id(GTK_COMBO_BOX(ui->keymap_key), id);
-        break;
-    }
+    int i = stage_hit(ui->keymap_stage, x, y);
+    if (i < 0) return;
+    char id[16];
+    snprintf(id, sizeof(id), "%d", i);
+    gtk_combo_box_set_active_id(GTK_COMBO_BOX(ui->keymap_key), id);
 }
 
 static void keymap_confirmed(GObject *object, GAsyncResult *result, gpointer data) {

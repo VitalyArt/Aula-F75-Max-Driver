@@ -286,6 +286,24 @@ int main(int argc,char **argv) {
     AulaLinuxUI *ui=g_object_get_data(G_OBJECT(window),"aula-ui");
     pump(150); assert(preview_key_count==80); assert(ui->profile_count==3);
     test_battery_tray_updates(ui);
+    KeyboardStage *stage=g_object_get_data(G_OBJECT(ui->home_stage),"scene");
+    for(int n=0;n<12;n++) {
+        stage->dirty=TRUE;
+        stage->pitch=n==0?.38:n%2?.65:0;
+        stage->yaw=n==0?0:(n%3-1)*.65;
+        stage->zoom=n<6?1:n<9?.75:2;
+        assert(stage_geometry(stage,850,370));
+        for(int i=0;i<preview_key_count;i++) {
+            FPoint a=stage->scene.anchors[i];
+            if(n>=9 && (a.x<1 || a.x>849 || a.y<1 || a.y>369)) continue;
+            assert(stage_hit(ui->home_stage,a.x,a.y)==i);
+        }
+        stage->dragged=TRUE;
+        assert(stage_hit(ui->home_stage,425,185)==-1);
+        stage->dragged=FALSE;
+    }
+    stage->pitch=.38; stage->yaw=0; stage->zoom=1; stage->dirty=TRUE;
+    gtk_widget_queue_draw(ui->home_stage);
     GtkWidget *screen_note=g_object_get_data(G_OBJECT(ui->wired_detail),"requirement-note");
     GtkWidget *effects_note=g_object_get_data(G_OBJECT(ui->dongle_detail),"effects-note");
     GtkWidget *lighting_notes[]={effects_note,ui->per_key_note,ui->reactive_note};
@@ -538,7 +556,16 @@ int main(int argc,char **argv) {
     GtkScrolledWindow *lighting_scroll=GTK_SCROLLED_WINDOW(gtk_stack_get_visible_child(ui->stack));
     GtkAdjustment *adjustment=gtk_scrolled_window_get_vadjustment(lighting_scroll);
     gtk_adjustment_set_value(adjustment,gtk_adjustment_get_upper(adjustment)-gtk_adjustment_get_page_size(adjustment));
-    screenshot(ui,"lighting-controls.png"); gtk_adjustment_set_value(adjustment,0);
+    pump(150);
+    graphene_rect_t pinned;
+    assert(gtk_widget_compute_bounds(ui->lighting_stage, GTK_WIDGET(lighting_scroll), &pinned));
+    assert(fabs(pinned.origin.y) < 2 && pinned.size.height == 100);
+    assert(gtk_widget_get_mapped(ui->effect_flow));
+    assert(gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(ui->effect_flow), 19));
+    screenshot(ui,"lighting-controls.png");
+    gtk_adjustment_set_value(adjustment,0);
+    pump(150);
+    assert(gtk_widget_get_height(ui->lighting_stage) == 235);
     choose_page(ui,2); record_animation(ui,"screen-gif.mp4");
     choose_page(ui,1); gtk_window_set_default_size(window,820,560); screenshot(ui,"lighting-narrow.png");
     g_object_set(gtk_settings_get_default(),"gtk-application-prefer-dark-theme",TRUE,NULL); screenshot(ui,"lighting-dark.png");

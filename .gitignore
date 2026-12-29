@@ -22,3 +22,5 @@ DerivedData/
 
 # Python build/test caches
 __pycache__/
+
+android/app/.cxx/

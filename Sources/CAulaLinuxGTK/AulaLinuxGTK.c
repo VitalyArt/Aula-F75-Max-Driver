@@ -167,7 +167,7 @@ typedef struct {
     gboolean quit_after_command;
     LinuxTray *tray;
     gboolean has_applied, loading_controls, busy, closed;
-    GtkWidget *lighting_stage, *screen_stage, *effect_flow;
+    GtkWidget *home_stage, *lighting_stage, *screen_stage, *effect_flow;
     GtkWidget *preview_badge, *revert_button, *profiles_flow, *home_profiles;
     GtkWidget *profile_update, *profile_rename, *profile_delete;
     GtkWidget *frame_strip, *frame_label, *upload_progress, *log_count;
@@ -796,6 +796,7 @@ static void install_css(void) {
         ".status-bar { border-radius: 999px; margin: 6px 28px 12px; padding: 8px 14px; background: alpha(@theme_base_color, 0.8); box-shadow: 0 3px 10px alpha(black, 0.12); }"
         "button { border-radius: 8px; padding: 8px 12px; }"
         "textview { border-radius: 8px; padding: 10px; }"
+        ".effects-preview { background: #17191e; }"
         ".stage-backdrop { background: linear-gradient(135deg, #22252b, #101115); color: #f0f0f2; border-radius: 14px; padding: 16px; border: 1px solid alpha(white, .09); }"
         ".stage-backdrop .status-card { background: transparent; border: none; padding: 8px; }"
         ".stage-backdrop .status-value { font-size: 16px; }"
@@ -838,6 +839,43 @@ static void destroy_ui(gpointer data) {
 
 static const char *help_names[] = {"guide", "diagnostics", "log"};
 
+// The empty slot stays in the page flow. Moving the live stage over it
+// avoids changing the scroll range or recreating the camera while scrolling.
+static gboolean position_effects_stage(GtkOverlay *overlay, GtkWidget *child,
+                                       GdkRectangle *rect, gpointer data) {
+    (void)child;
+    GtkWidget *slot = data;
+    graphene_rect_t bounds;
+    if (!gtk_widget_compute_bounds(slot, GTK_WIDGET(overlay), &bounds)) return FALSE;
+    GtkWidget *scroll = gtk_widget_get_ancestor(GTK_WIDGET(overlay), GTK_TYPE_SCROLLED_WINDOW);
+    if (!scroll) return FALSE;
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
+    int top = lround(bounds.origin.y);
+    int shift = MAX(0, (int)lround(gtk_adjustment_get_value(adj)) - top);
+    // Cover the entire card width when sticky, including the edges of controls below.
+    graphene_rect_t card;
+    if (!gtk_widget_compute_bounds(gtk_widget_get_parent(slot), GTK_WIDGET(overlay), &card)) return FALSE;
+    rect->x = lround(card.origin.x);
+    rect->y = top + shift;
+    rect->width = MAX(1, (int)lround(card.size.width));
+    rect->height = MAX(100, (int)lround(bounds.size.height) - shift);
+    return TRUE;
+}
+
+// WebKit handles wheel events before GTK can scroll the surrounding page.
+static gboolean effects_wheel(GtkEventControllerScroll *controller, double dx, double dy, gpointer data) {
+    (void)dx;
+    if (gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(controller)) & GDK_CONTROL_MASK)
+        return FALSE;
+    GtkAdjustment *adj = data;
+    double step = gtk_adjustment_get_step_increment(adj);
+#if GTK_CHECK_VERSION(4, 8, 0)
+    if (gtk_event_controller_scroll_get_unit(controller) == GDK_SCROLL_UNIT_SURFACE) step = 1;
+#endif
+    gtk_adjustment_set_value(adj, gtk_adjustment_get_value(adj) + dy * step);
+    return TRUE;
+}
+
 static void update_action_bars(GObject *object, GParamSpec *spec, gpointer data) {
     (void)object; (void)spec;
     AulaLinuxUI *ui = data;
@@ -846,6 +884,7 @@ static void update_action_bars(GObject *object, GParamSpec *spec, gpointer data)
     gboolean lighting = g_strcmp0(page, "lighting") == 0;
     gtk_widget_set_visible(ui->upload_bar, !g_strcmp0(page, "screen"));
     if (!ui->busy) gtk_widget_set_visible(ui->status_row, FALSE);
+    gtk_widget_set_visible(ui->lighting_stage, !g_strcmp0(tab, "effects"));
     gtk_widget_set_visible(ui->effects_bar, lighting && !g_strcmp0(tab, "effects"));
     gtk_widget_set_visible(ui->per_key_apply, lighting && !g_strcmp0(tab, "per-key"));
     gtk_widget_set_visible(ui->keymap_bar, !g_strcmp0(page, "keymap"));
@@ -991,11 +1030,21 @@ static void activate(GtkApplication *app, gpointer user_data) {
         g_signal_connect(tab, "clicked", G_CALLBACK(open_shortcut), navigation);
         gtk_box_append(GTK_BOX(ui->help_tabs), tab);
     }
+    GtkWidget *lighting_overlay = gtk_overlay_new();
+    GtkAdjustment *lighting_adjustment = NULL;
     for(size_t i=0;i<G_N_ELEMENTS(names);i++) {
         GtkWidget *scroll=gtk_scrolled_window_new();
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
         pages[i]=vbox_new(16); add_class(pages[i],"page");
-        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll),pages[i]);
+        if (i == 1) {
+            gtk_overlay_set_child(GTK_OVERLAY(lighting_overlay), pages[i]);
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), lighting_overlay);
+            lighting_adjustment = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
+            g_signal_connect_object(lighting_adjustment, "value-changed",
+                G_CALLBACK(gtk_widget_queue_allocate), lighting_overlay, G_CONNECT_SWAPPED);
+        } else {
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), pages[i]);
+        }
         gtk_stack_add_titled(ui->stack,scroll,names[i],L(titles[i]));
     }
     g_signal_connect(navigation,"row-selected",G_CALLBACK(on_page_selected),ui);
@@ -1039,6 +1088,8 @@ static void activate(GtkApplication *app, gpointer user_data) {
     GtkWidget *battery_box=vbox_new(8); gtk_box_append(GTK_BOX(battery_box),battery); gtk_box_append(GTK_BOX(battery_box),ui->battery_button);
     gtk_box_append(GTK_BOX(status),battery_box);
     gtk_widget_set_valign(battery_box,GTK_ALIGN_CENTER);
+    ui->home_stage=keyboard_stage(ui,0,230);
+    gtk_box_append(GTK_BOX(summary),ui->home_stage);
     gtk_box_append(GTK_BOX(summary),status); gtk_box_append(GTK_BOX(pages[0]),summary);
     GtkWidget *home_profiles_content=NULL;
     ui->home_profiles_panel=make_panel("Apply profile now","","view-grid-symbolic",&home_profiles_content);
@@ -1070,7 +1121,17 @@ static void activate(GtkApplication *app, gpointer user_data) {
     gtk_widget_set_halign(ui->preview_badge,GTK_ALIGN_START);
     gtk_box_append(GTK_BOX(lighting_backdrop),ui->preview_badge);
     gtk_box_append(GTK_BOX(lighting_backdrop),label_new("Preview is an approximation of the keyboard's effect","muted"));
-    ui->lighting_stage=keyboard_stage(ui,1,235); gtk_box_append(GTK_BOX(lighting_backdrop),ui->lighting_stage);
+    GtkWidget *slot = vbox_new(0);
+    gtk_widget_set_size_request(slot, -1, 235);
+    gtk_box_append(GTK_BOX(lighting_backdrop), slot);
+    ui->lighting_stage = keyboard_stage(ui, 1, 100);
+    add_class(ui->lighting_stage, "effects-preview");
+    gtk_overlay_add_overlay(GTK_OVERLAY(lighting_overlay), ui->lighting_stage);
+    g_signal_connect(lighting_overlay, "get-child-position", G_CALLBACK(position_effects_stage), slot);
+    GtkEventController *wheel = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+    gtk_event_controller_set_propagation_phase(wheel, GTK_PHASE_CAPTURE);
+    g_signal_connect_object(wheel, "scroll", G_CALLBACK(effects_wheel), lighting_adjustment, 0);
+    gtk_widget_add_controller(ui->lighting_stage, wheel);
     ui->effect_flow=wrapping_flow(20,10);
     for(int i=0;i<20;i++) {
         GtkWidget *button=gtk_button_new(); add_class(button,"effect-tile"); GtkWidget *box=vbox_new(5);
@@ -1085,9 +1146,9 @@ static void activate(GtkApplication *app, gpointer user_data) {
         g_object_set_data(G_OBJECT(button),"mode",GINT_TO_POINTER(i));
         g_signal_connect(button,"clicked",G_CALLBACK(effect_selected),ui); gtk_flow_box_insert(GTK_FLOW_BOX(ui->effect_flow),button,-1);
     }
-    ui->gallery = gtk_expander_new(L("Effects"));
-    gtk_expander_set_child(GTK_EXPANDER(ui->gallery), ui->effect_flow);
-    gtk_box_insert_child_after(GTK_BOX(lighting_backdrop), ui->gallery, ui->preview_badge);
+    ui->gallery = label_new("Effects", "heading");
+    gtk_box_append(GTK_BOX(lighting_backdrop), ui->gallery);
+    gtk_box_append(GTK_BOX(lighting_backdrop), ui->effect_flow);
     gtk_box_append(GTK_BOX(ordinary_lighting), lighting_backdrop);
     GtkWidget *lighting_controls=vbox_new(12);
     gtk_box_append(GTK_BOX(ordinary_lighting),lighting_controls); ui->controls[0]=lighting_controls;

@@ -28,7 +28,7 @@ Test Launch at Login from the packaged app: it uses ServiceManagement and depend
 Build on Linux with Swift 6, GTK4, giflib, hidapi, PulseAudio, and pkg-config. Ubuntu dependencies:
 
 ```sh
-sudo apt install libgtk-4-dev libgif-dev libhidapi-dev libpulse-dev pkg-config
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libgif-dev libhidapi-dev libpulse-dev pkg-config
 ```
 
 Fedora dependencies for source builds:
@@ -84,6 +84,8 @@ make android-build
 make android-test
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Both APK variants use R8 and resource shrinking by default. The debug APK keeps its debug signing key. To attach a debugger, run `bash scripts/android/gradle.sh -PaulaDebuggable=true assembleDebug` or set `aulaDebuggable=true` in your local Gradle user properties for Android Studio. This disables shrinking for debug builds only.
 
 The project uses its checked-in Gradle wrapper; downloaded Gradle state is kept under `android/.gradle/`. Hardware checks require USB OTG and USB Host permission.
 
