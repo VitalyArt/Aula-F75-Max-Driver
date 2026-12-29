@@ -1,6 +1,9 @@
 "Aula F75 Max Driver" = "Aula F75 Max Driver";
 "Language" = "Idioma";
 "Change" = "Alterar";
+"Theme" = "Tema";
+"Light" = "Claro";
+"Dark" = "Escuro";
 "System default" = "Padrão do sistema";
 "One focused control surface for USB screen tasks and 2.4G keyboard settings." = "Um painel único para a tela USB do teclado e ajustes 2.4G.";
 "Wired USB" = "USB com fio";

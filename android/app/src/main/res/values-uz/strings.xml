@@ -11,4 +11,8 @@
     <string name="display_preview">Klaviatura ekrani koʻrinishi</string>
     <string name="refresh_battery">Quvvat darajasini yangilash</string>
     <string name="sync_clock">Soatni sozlash</string>
+    <string name="app_theme">Mavzu</string>
+    <string name="theme_light">Yorugʻ</string>
+    <string name="theme_dark">Qorongʻi</string>
+    <string name="theme_system">Tizim</string>
 </resources>

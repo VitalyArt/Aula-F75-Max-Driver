@@ -59,8 +59,16 @@ fun StagePanel(content: @Composable ColumnScope.() -> Unit) {
             }
             .padding(AulaSpacing.section),
         verticalArrangement = Arrangement.spacedBy(AulaSpacing.control),
-        content = content
-    )
+    ) {
+        // The keyboard preview keeps its dark backdrop in both app themes.
+        MaterialTheme(colorScheme = AulaDarkColors) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides StageForeground
+            ) {
+                content()
+            }
+        }
+    }
 }
 
 internal const val KeyboardAspectRatio = 17.1f / 7.4f

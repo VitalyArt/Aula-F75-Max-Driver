@@ -11,4 +11,8 @@
     <string name="display_preview">键盘屏幕预览</string>
     <string name="refresh_battery">刷新电量</string>
     <string name="sync_clock">同步时钟</string>
+    <string name="app_theme">主题</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_system">跟随系统</string>
 </resources>

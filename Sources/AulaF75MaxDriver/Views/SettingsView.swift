@@ -5,6 +5,8 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var model: AppViewModel
 
+    @AppStorage("app.theme") private var theme: AppTheme = .system
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -35,6 +37,16 @@ struct SettingsView: View {
     private var generalCard: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
+                CardRow(title: L10n.text("Theme")) {
+                    Picker(L10n.text("Theme"), selection: $theme) {
+                        ForEach(AppTheme.allCases, id: \.self) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                Divider()
                 CardRow(title: L10n.text("Language")) {
                     Picker(L10n.text("Language"), selection: languageBinding) {
                         ForEach(model.sortedAvailableLanguages) { language in

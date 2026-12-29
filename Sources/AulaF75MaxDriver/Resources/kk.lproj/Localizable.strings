@@ -1,6 +1,9 @@
 "Aula F75 Max Driver" = "Aula F75 Max Driver";
 "Language" = "Тіл";
 "Change" = "Өзгерту";
+"Theme" = "Тақырып";
+"Light" = "Ашық";
+"Dark" = "Қараңғы";
 "System default" = "Жүйе бойынша";
 "One focused control surface for USB screen tasks and 2.4G keyboard settings." = "Пернетақтаның USB экраны мен 2.4G баптауларына арналған бірыңғай басқару панелі.";
 "Wired USB" = "Сымды USB";
