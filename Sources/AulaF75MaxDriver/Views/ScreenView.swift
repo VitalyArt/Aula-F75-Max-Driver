@@ -64,28 +64,33 @@ struct ScreenView: View {
 
     // MARK: - Stage
 
+    @State private var wideStage = false
+
     private var stage: some View {
-        StageBackdrop {
+        let layout = wideStage
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 28))
+            : AnyLayout(VStackLayout(alignment: .center, spacing: 20))
+        return StageBackdrop {
             let frames = model.screenPreviewFrames
             let durations = frames.map(\.duration)
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: frames.count < 2 || reduceMotion || !isWindowVisible)) { timeline in
-                let index = ScreenPreviewPlayback.frameIndex(
-                    durations: durations,
-                    at: timeline.date.timeIntervalSinceReferenceDate
-                )
-                let current = frames.indices.contains(index) ? frames[index].image : nil
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 28) {
-                        previewColumn(frames: frames, index: index, image: current)
-                        keyboard(image: current)
+            let playing = frames.count > 1 && !reduceMotion && isWindowVisible
+            layout {
+                if playing {
+                    TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tick in
+                        let index = ScreenPreviewPlayback.frameIndex(
+                            durations: durations, at: tick.date.timeIntervalSinceReferenceDate
+                        )
+                        previewColumn(frames: frames, index: index, image: frames[index].image)
                     }
-                    VStack(spacing: 20) {
-                        previewColumn(frames: frames, index: index, image: current)
-                        keyboard(image: current)
-                    }
+                } else {
+                    previewColumn(frames: frames, index: 0, image: frames.first?.image)
                 }
+                keyboard(frames: playing ? frames : Array(frames.prefix(1)))
             }
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: Bool.self) { proxy in
+                proxy.size.width >= 304 + 28 + 320
+            } action: { wideStage = $0 }
             .overlay {
                 if isDropTargeted {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -116,10 +121,10 @@ struct ScreenView: View {
         }
     }
 
-    private func keyboard(image: CGImage?) -> some View {
+    private func keyboard(frames: [ScreenPreviewFrame]) -> some View {
         KeyboardStageView(
             settings: model.lastAppliedLighting ?? Self.idleLighting,
-            screenImage: image
+            isScreenPreview: true, screenFrames: frames
         )
         .frame(minWidth: 320, maxWidth: 520, maxHeight: 220)
     }

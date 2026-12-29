@@ -27,8 +27,8 @@ cat > "$test_dir/session.conf" <<'XML'
 XML
 mkdir -p "$test_dir/config"
 swiftc -emit-library -emit-module -module-name AulaCore Sources/AulaCore/*.swift -o "$test_dir/libAulaCore.so" -emit-module-path "$test_dir/AulaCore.swiftmodule"
-read -r -a gtk_cflags <<< "$(pkg-config --cflags gtk4 libpulse)"
-read -r -a gtk_libs <<< "$(pkg-config --libs-only-L --libs-only-l gtk4 libpulse)"
+read -r -a gtk_cflags <<< "$(pkg-config --cflags gtk4 libpulse webkitgtk-6.0)"
+read -r -a gtk_libs <<< "$(pkg-config --libs-only-L --libs-only-l gtk4 libpulse webkitgtk-6.0)"
 cc -c -Wno-deprecated-declarations -I Sources/CAulaLinuxGTK/include "${gtk_cflags[@]}" Tests/LinuxPresentation/PresentationTests.c -o "$test_dir/ui.o"
 cc -c -Wall -Wextra -Werror -I Sources/CAulaLinuxGTK "${gtk_cflags[@]}" Sources/CAulaLinuxGTK/LinuxGIFDecoder.c -o "$test_dir/gif.o"
 swiftc -parse-as-library -I "$test_dir" -L "$test_dir" -lAulaCore -Xlinker -rpath -Xlinker "$test_dir" Tests/LinuxPresentation/Support.swift Sources/AulaLinuxApp/PreviewBridge.swift Sources/AulaLinuxApp/KeymapBridge.swift "$test_dir/ui.o" "$test_dir/gif.o" -lgif "${gtk_libs[@]}" -o "$test_dir/ui-test"

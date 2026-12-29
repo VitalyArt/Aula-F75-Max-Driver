@@ -25,6 +25,7 @@ struct HomeView: View {
     private var summaryCard: some View {
         StageBackdrop {
             VStack(spacing: 16) {
+                KeyboardStageView(settings: model.lastAppliedLighting ?? model.lightingSettings)
                 HStack(alignment: .center, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Aula F75 Max")

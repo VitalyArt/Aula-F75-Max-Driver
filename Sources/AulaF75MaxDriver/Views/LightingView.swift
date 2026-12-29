@@ -23,7 +23,15 @@ struct LightingView: View {
                 switch section {
                 case .effects:
                     DeviceRequirementNote(.keyboardConfiguration)
+                    previewStatus
                     stage
+                    StageBackdrop {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(L10n.text("Effects") + " · " + WirelessAulaLabels.rgbModeTitle(model.rgbMode))
+                                .font(.headline)
+                            effectStrip
+                        }
+                    }
                     controls
                     ProfilesPanel()
                 case .perKey:
@@ -32,8 +40,9 @@ struct LightingView: View {
                     ReactiveLightingView()
                 }
             }
-            .pageColumn()
+            .pageColumn(alignment: section == .effects ? .center : .leading)
         }
+        .coordinateSpace(name: "lightingScroll")
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if section == .effects {
                 actionRow
@@ -57,34 +66,39 @@ struct LightingView: View {
 
     // MARK: - Stage
 
-    private var stage: some View {
-        StageBackdrop {
-            VStack(spacing: 14) {
-                HStack {
-                    if model.hasUnappliedLighting {
-                        Label(L10n.text("Preview · not applied"), systemImage: "eye")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(.orange.opacity(0.22), in: Capsule())
-                            .foregroundStyle(.orange)
-                            .transition(.opacity)
-                    }
-                    Spacer()
-                    Text(L10n.text("Preview is an approximation of the keyboard's effect"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .animation(.easeInOut(duration: 0.2), value: model.hasUnappliedLighting)
-
-                DisclosureGroup(L10n.text("Effects") + " · " + WirelessAulaLabels.rgbModeTitle(model.rgbMode)) {
-                    effectStrip.padding(.top, 10)
-                }
-
-                KeyboardStageView(settings: model.lightingSettings)
-                    .frame(maxHeight: 280)
+    private var previewStatus: some View {
+        HStack {
+            if model.hasUnappliedLighting {
+                Label(L10n.text("Preview · not applied"), systemImage: "eye")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.orange.opacity(0.22), in: Capsule())
+                    .foregroundStyle(.orange)
+                    .transition(.opacity)
             }
+            Spacer()
+            Text(L10n.text("Preview is an approximation of the keyboard's effect"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
+        .animation(.easeInOut(duration: 0.2), value: model.hasUnappliedLighting)
+    }
+
+    // Keep a constant slot in the scroll content so resizing never changes the scroll offset.
+    private var stage: some View {
+        GeometryReader { proxy in
+            let pinned = max(0, -proxy.frame(in: .named("lightingScroll")).minY)
+            let height = max(96, 280 - pinned)
+            StageBackdrop {
+                KeyboardStageView(settings: model.lightingSettings, scrollsPage: true)
+                    .frame(height: height)
+            }
+            .background(.background)
+            .offset(y: pinned)
+        }
+        .frame(height: 320)
+        .zIndex(1)
     }
 
     /// All effects at once in a wrapping grid: no sideways scrolling, which

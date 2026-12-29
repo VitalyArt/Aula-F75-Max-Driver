@@ -64,6 +64,7 @@ targets.append(contentsOf: [
         name: "CGIF",
         providers: [.apt(["libgif-dev"]), .yum(["giflib-devel"])]
     ),
+    .systemLibrary(name: "CWebKitGTK", pkgConfig: "webkitgtk-6.0"),
     .systemLibrary(
         name: "CGTK4",
         pkgConfig: "gtk4",
@@ -79,7 +80,7 @@ targets.append(contentsOf: [
     ),
     .target(
         name: "CAulaLinuxGTK",
-        dependencies: ["CGTK4", "CPulse", "CGIF"],
+        dependencies: ["CGTK4", "CPulse", "CGIF", "CWebKitGTK"],
         publicHeadersPath: "include",
         linkerSettings: [.linkedLibrary("gif")]
     ),

@@ -48,15 +48,24 @@ android {
     }
 
     buildTypes {
-        release {
-            isMinifyEnabled = false
-            signingConfigs.findByName("release")?.let {
-                signingConfig = it
-            }
+        all {
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        debug {
+            // Allow full R8 optimization for the APK distributed by CI.
+            isDebuggable = providers.gradleProperty("aulaDebuggable").orNull.toBoolean()
+            isMinifyEnabled = !isDebuggable
+            isShrinkResources = !isDebuggable
+        }
+        release {
+            signingConfigs.findByName("release")?.let {
+                signingConfig = it
+            }
         }
     }
 

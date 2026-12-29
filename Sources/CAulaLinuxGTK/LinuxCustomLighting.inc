@@ -298,7 +298,7 @@ static void select_rgb_keys(GtkButton *button, gpointer data) {
     AulaLinuxUI *ui = data;
     gboolean all = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "select-all"));
     for (int i = 0; i < preview_key_count; i++) ui->key_selected[i] = all && aula_linux_led_index(i) >= 0;
-    gtk_widget_queue_draw(ui->per_key_stage);
+    stage_redraw(ui->per_key_stage);
     update_custom_controls(ui);
 }
 
@@ -306,20 +306,16 @@ static void select_rgb_key(GtkGestureClick *gesture, int presses, double x, doub
     (void)gesture; (void)presses;
     AulaLinuxUI *ui = data;
     if (ui->busy) return;
-    int width = gtk_widget_get_width(ui->per_key_stage), height = gtk_widget_get_height(ui->per_key_stage);
-    double unit = fmin(width / 17.1, height / 7.4);
-    if (unit <= 0) return;
-    x = (x - (width - 17.1 * unit) / 2) / unit - .55;
-    y = (y - (height - 7.4 * unit) / 2) / unit - .5;
-    for (int i = 0; i < preview_key_count; i++) {
-        PreviewKey key = preview_keys[i];
-        if (aula_linux_led_index(i) >= 0 && x >= key.x && x < key.x + key.w && y >= key.y && y < key.y + key.h) {
-            ui->key_selected[i] = !ui->key_selected[i];
-            gtk_widget_queue_draw(ui->per_key_stage);
-            update_custom_controls(ui);
-            return;
-        }
-    }
+    int i = stage_hit(ui->per_key_stage, x, y);
+    if (i < 0) return;
+    toggle_scene_key(ui,i);
+}
+
+static void toggle_scene_key(AulaLinuxUI *ui,int i) {
+    if (aula_linux_led_index(i) < 0) return;
+    ui->key_selected[i] = !ui->key_selected[i];
+    stage_redraw(ui->per_key_stage);
+    update_custom_controls(ui);
 }
 
 static void set_per_key(GtkButton *button, gpointer data) {
@@ -328,14 +324,14 @@ static void set_per_key(GtkButton *button, gpointer data) {
     uint32_t color = selected_color(ui->per_key_color);
     for (int i = 0; i < preview_key_count; i++) if (ui->key_selected[i]) ui->key_colors[i] = color;
     save_per_key(ui);
-    gtk_widget_queue_draw(ui->per_key_stage);
+    stage_redraw(ui->per_key_stage);
 }
 
 static void apply_per_key(GtkButton *button, gpointer data) { (void)button; start_command(data, 10); }
 
 static void music_preview_changed(GObject *object, gpointer data) {
     (void)object;
-    gtk_widget_queue_draw(GTK_WIDGET(data));
+    stage_redraw(GTK_WIDGET(data));
 }
 
 static void reactive_source_changed(GtkComboBox *combo, gpointer data) {

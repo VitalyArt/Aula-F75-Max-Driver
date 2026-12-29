@@ -43,6 +43,7 @@ mkdir -p \
     "${root}/etc/udev/rules.d"
 
 printf '%s\n' "${AULA_RELEASE_VERSION:-$(python3 scripts/release/build-version.py)}" > "${install_dir}/version.txt"
+cp -R Sources/AulaF75MaxDriver/Resources/F75 "${install_dir}/F75"
 install -m 0755 "$binary" "${install_dir}/${LINUX_PRODUCT}"
 # SwiftPM's native and Swift Build backends use different bundle extensions.
 resources=".build/${CONFIGURATION}/${RELEASE_BASE_NAME}_AulaLinuxApp.resources"
@@ -72,6 +73,7 @@ appstream_metainfo="${root}/usr/share/metainfo/${LINUX_APPSTREAM_ID}.metainfo.xm
 install -m 0644 "packaging/linux/aula-f75-max-driver.metainfo.xml" "$appstream_metainfo"
 install -m 0644 "packaging/linux/60-aula-f75-max.rules" "${root}/etc/udev/rules.d/"
 install -m 0644 "packaging/linux/vitalyart.aula-f75-max-driver.gschema.xml" "${root}/usr/share/glib-2.0/schemas/"
+install -m 0644 "Sources/AulaF75MaxDriver/Resources/F75-Credits.txt" "${root}/usr/share/doc/${LINUX_PACKAGE_NAME}/F75-Credits.txt"
 install -m 0644 "LICENSE" "${root}/usr/share/doc/${LINUX_PACKAGE_NAME}/copyright"
 
 mkdir -p "${root}/usr/libexec" "${root}/usr/lib/systemd/system" "${root}/usr/lib/modules-load.d"

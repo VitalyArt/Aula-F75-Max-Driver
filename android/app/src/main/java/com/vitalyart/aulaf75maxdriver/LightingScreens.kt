@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -143,13 +142,17 @@ private fun HomeShortcut(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EffectStrip(state: AulaUiState, onSelected: (Int) -> Unit) {
-    val scroll = rememberLazyListState(initialFirstVisibleItemIndex = state.rgbMode.coerceIn(0, 19))
     Column(verticalArrangement = Arrangement.spacedBy(AulaSpacing.inline)) {
         Text(stringResource(R.string.lighting_effect), style = MaterialTheme.typography.labelLarge, color = StageSecondary)
-        LazyRow(state = scroll, horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline)) {
-            items(20) { mode ->
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AulaSpacing.inline, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(AulaSpacing.inline)
+        ) {
+            repeat(20) { mode ->
                 val active = mode == state.rgbMode
                 Surface(
                     onClick = { onSelected(mode) },

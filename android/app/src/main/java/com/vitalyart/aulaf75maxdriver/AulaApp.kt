@@ -74,6 +74,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -421,15 +427,59 @@ internal fun WorkspaceColumns(
 @Composable
 private fun ControlScreen(state: AulaUiState, viewModel: AulaViewModel) {
     var perKey by remember { mutableStateOf(false) }
-    ScreenColumn {
+    val tabs: @Composable () -> Unit = {
         AulaChoices(listOf(false, true), perKey, { perKey = it }, label = {
             stringResource(if (it) R.string.custom_per_key else R.string.custom_effects)
         })
-        if (perKey) {
+    }
+    if (perKey) {
+        ScreenColumn {
+            tabs()
             PerKeyLighting(state, viewModel)
-        } else {
-            if (!state.isWiredConnected && !state.isReceiverConnected) {
-                DeviceRequirementNote(R.string.custom_per_key_connect)
+        }
+        return
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val scroll = rememberScrollState()
+        val expanded = minOf(maxHeight * .42f, maxWidth / KeyboardAspectRatio, 280.dp)
+        val compact = minOf(expanded * .65f, maxHeight * .23f, 124.dp)
+        Column(
+            Modifier.widthIn(max = AulaSpacing.pageWidth).fillMaxSize()
+                .verticalScroll(scroll).padding(horizontal = AulaSpacing.pageInset),
+            verticalArrangement = Arrangement.spacedBy(AulaSpacing.section)
+        ) {
+            var start by remember { mutableStateOf(0) }
+            Column(Modifier.onSizeChanged { start = it.height }) {
+                Spacer(Modifier.height(AulaSpacing.inline))
+                tabs()
+                if (!state.isWiredConnected && !state.isReceiverConnected) {
+                    DeviceRequirementNote(R.string.custom_per_key_connect)
+                }
+            }
+            // Keep the keyboard preview visible as the controls scroll.
+            Box(Modifier.fillMaxWidth().height(expanded).zIndex(1f).offset {
+                IntOffset(0, (scroll.value - start - AulaSpacing.section.roundToPx()).coerceAtLeast(0))
+            }) {
+                Box(
+                    Modifier.fillMaxWidth().background(Color(0xFF18191D))
+                        .layout { measurable, constraints ->
+                            val child = measurable.measure(constraints.copy(minHeight = 0))
+                            val distance = (scroll.value - start - AulaSpacing.section.roundToPx()).coerceAtLeast(0)
+                            val visible = maxOf(compact.roundToPx(), child.height - distance)
+                            val scale = visible.toFloat() / child.height.coerceAtLeast(1)
+                            layout(child.width, visible) {
+                                child.placeWithLayer(0, 0) {
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 0f)
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                            }
+                        }.height(expanded),
+                    contentAlignment = Alignment.Center
+                ) {
+                    KeyboardStage(state.lighting, Modifier.aspectRatio(KeyboardAspectRatio))
+                }
             }
             WorkspaceColumns(
                 preview = {
@@ -440,13 +490,13 @@ private fun ControlScreen(state: AulaUiState, viewModel: AulaViewModel) {
                             style = MaterialTheme.typography.labelMedium,
                             color = if (pending) ConnectionWarning else StageSecondary
                         )
-                        KeyboardStage(state.lighting)
                         EffectStrip(state, viewModel::setRgbMode)
                     }
                 },
                 controls = { LightingCard(state, viewModel) }
             )
             ProfilesPanel(state, viewModel)
+            Spacer(Modifier.height(AulaSpacing.section))
         }
     }
 }

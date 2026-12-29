@@ -1,3 +1,5 @@
+#include "F75Scene.h"
+#include <webkit/webkit.h>
 /* GTK presentation helpers. Included after transport callbacks so all GTK state
  * stays on the main thread; workers receive immutable command snapshots. */
 extern void aula_preview_color(int, int, int, int, int, int, double, double, double, double *);
@@ -18,11 +20,13 @@ typedef struct {
     int music_effect;
     gint64 music_frame_time;
     uint32_t music_colors[96];
-    cairo_surface_t *caps, *base;
-    cairo_surface_t *halos[16];
-    double halo_widths[16];
-    int halo_count;
-    int width, height;
+    GtkWidget *web;
+    GdkPixbuf *last_frame;
+    gboolean ready,pending,resend;
+    FScene scene;
+    cairo_surface_t *frame;
+    double pitch, yaw, zoom, start_pitch, start_yaw;
+    gboolean dirty, dragged;
 } KeyboardStage;
 
 typedef struct { AulaLinuxUI *ui; int mode; } EffectSample;
@@ -76,66 +80,151 @@ static void paint_keycap(cairo_t *cr, double x, double y, double w, double h, do
     gradient_fill(cr, y+unit*.05, h-unit*.2, light ? .86 : .24+lift, light ? .74 : .17+lift);
 }
 
-static void stage_transform(cairo_t *cr, int width, int height) {
-    double unit = fmin((width-32.)/17.1, (height-24.)/7.4);
-    cairo_translate(cr, (width-unit*17.1)/2, (height-unit*7.4)/2);
-    cairo_scale(cr, unit, unit);
+static void stage_drag_start(GtkGestureDrag *gesture, double x, double y, gpointer data) {
+    KeyboardStage *stage=data;
+    stage->start_pitch=stage->pitch;
+    stage->start_yaw=stage->yaw;
+    stage->dragged=FALSE;
 }
 
-static void paint_case(cairo_t *cr) {
-    for (int i=14; i>0; i--) {
-        cairo_set_source_rgba(cr, 0, 0, 0, 0.018);
-        rounded(cr, -i*.025, .15-i*.014, 17.1+i*.05, 7.4+i*.028, .5);
-        cairo_fill(cr);
-    }
-    rounded(cr, 0, 0, 17.1, 7.4, .45);
-    gradient_fill(cr, 0, 7.4, .16, .07);
-    rounded(cr, 0, 0, 17.1, 7.4, .45);
-    cairo_set_source_rgba(cr, 1, 1, 1, .12);
-    cairo_set_line_width(cr, .04); cairo_stroke(cr);
-    rounded(cr, .22, .22, 16.66, 6.96, .28);
-    cairo_set_source_rgb(cr, .035, .035, .035); cairo_fill(cr);
+static void stage_drag(GtkGestureDrag *gesture, double dx, double dy, gpointer data) {
+    KeyboardStage *stage=data;
+    if(!stage->dragged && hypot(dx,dy)<5) return;
+    stage->dragged=TRUE;
+    gtk_gesture_set_state(GTK_GESTURE(gesture),GTK_EVENT_SEQUENCE_CLAIMED);
+    stage->pitch=CLAMP(stage->start_pitch-dy*.006,0,.65);
+    stage->yaw=CLAMP(stage->start_yaw+dx*.006,-.65,.65);
+    stage->dirty=TRUE;
+    gtk_widget_queue_draw(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture)));
 }
 
-static void paint_caps(cairo_t *cr, gboolean legends) {
-    for (int i=0; i<preview_key_count; i++) {
-        PreviewKey k=preview_keys[i];
-        double x=k.x+.55+.075, y=k.y+.5+.075, w=k.w-.15, h=k.h-.15;
-        double lift=k.row==3 ? .08 : 0;
-        paint_keycap(cr, x, y, w, h, 1, k.light, lift);
-        if (legends && k.label[0]) {
-            cairo_set_source_rgb(cr,k.light ? .25 : .62,k.light ? .25 : .62,k.light ? .25 : .62);
-            // Lay out legends in device pixels: subpixel key units otherwise
-            // round to zero in Pango's font metrics.
-            cairo_matrix_t matrix; cairo_get_matrix(cr,&matrix);
-            double px=x+.17, py=y+.43; cairo_user_to_device(cr,&px,&py);
-            cairo_save(cr); cairo_identity_matrix(cr);
-            PangoLayout *layout=pango_cairo_create_layout(cr);
-            PangoFontDescription *font=pango_font_description_from_string("Sans Medium");
-            pango_font_description_set_absolute_size(font,.2*matrix.xx*PANGO_SCALE);
-            pango_layout_set_font_description(layout,font);
-            pango_layout_set_text(layout,k.label,-1);
-            cairo_move_to(cr,px,py); pango_cairo_show_layout(cr,layout);
-            pango_font_description_free(font); g_object_unref(layout); cairo_restore(cr);
-        }
+static gboolean stage_scroll(GtkEventControllerScroll *controller, double dx, double dy, gpointer data) {
+    if(!(gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(controller)) & GDK_CONTROL_MASK)) return FALSE;
+    KeyboardStage *stage=data;
+    stage->zoom=CLAMP(stage->zoom*exp(-dy*.12),.75,2);
+    stage->dirty=TRUE;
+    gtk_widget_queue_draw(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(controller)));
+    return TRUE;
+}
+
+static int stage_hit(GtkWidget *widget,double x,double y) {
+    KeyboardStage *stage=g_object_get_data(G_OBJECT(widget),"scene");
+    if(!stage || stage->ready || stage->dragged || stage->dirty) return -1;
+    return f_pick(&stage->scene,x,y);
+}
+
+static gboolean stage_geometry(KeyboardStage *stage,int width,int height) {
+    FScene *scene=&stage->scene;
+    if(!stage->dirty && scene->surface && scene->width==width && scene->height==height) return TRUE;
+    if(!f_begin(scene,width,height,stage->pitch,stage->yaw,stage->zoom)) return FALSE;
+    if(stage->frame) cairo_surface_destroy(stage->frame);
+    stage->frame=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
+    stage->dirty=cairo_surface_status(stage->frame)!=CAIRO_STATUS_SUCCESS;
+    return !stage->dirty;
+}
+
+// WebKitGTK loads only files installed with the application. A separate
+// drawing area remains available when WebGL 2 cannot create a context.
+static void toggle_scene_key(AulaLinuxUI *ui,int i);
+
+static void stage_redraw(GtkWidget *overlay) {
+    gtk_widget_queue_draw(gtk_overlay_get_child(GTK_OVERLAY(overlay)));
+}
+
+static void scene_message(WebKitUserContentManager *manager,JSCValue *value,GtkWidget *overlay) {
+    KeyboardStage *stage=g_object_get_data(G_OBJECT(overlay),"scene");
+    if(!stage || !jsc_value_is_string(value)) return;
+    g_autofree char *message=jsc_value_to_string(value);
+    if(!strcmp(message,"ready") || !strcmp(message,"failed")) {
+        stage->ready=!strcmp(message,"ready");
+        gtk_widget_set_opacity(stage->web,stage->ready?1:0);
+        gtk_widget_set_can_target(stage->web,stage->ready);
+        stage_redraw(overlay);
+        return;
     }
-    // Screen bezel and the brushed metal knob use the macOS layout coordinates.
-    rounded(cr,14.5,.55,1.1,.9,.08);
-    cairo_set_source_rgb(cr,.02,.02,.02); cairo_fill(cr);
-    cairo_pattern_t *knob=cairo_pattern_create_radial(15.98,.85,.03,16.1,1,.42);
-    cairo_pattern_add_color_stop_rgb(knob,0,.42,.42,.42);
-    cairo_pattern_add_color_stop_rgb(knob,1,.12,.13,.15);
-    cairo_arc(cr,16.1,1,.42,0,2*G_PI); cairo_set_source(cr,knob); cairo_fill(cr);
-    cairo_pattern_destroy(knob);
-    cairo_set_source_rgba(cr,0,0,0,.35); cairo_set_line_width(cr,.015);
-    for(int i=0;i<36;i++) {
-        double angle=i/36.*2*G_PI;
-        cairo_move_to(cr,16.1+cos(angle)*.42*.84,1+sin(angle)*.42*.84);
-        cairo_line_to(cr,16.1+cos(angle)*.42*.97,1+sin(angle)*.42*.97);
+    char *end=NULL;
+    long index=strtol(message,&end,10);
+    if(!stage->ready || stage->ui->closed || stage->ui->busy ||
+       !gtk_widget_is_sensitive(overlay) || end==message || *end || index<0 || index>=preview_key_count) return;
+    if(stage->kind==4) toggle_scene_key(stage->ui,(int)index);
+    if(stage->kind==3) gtk_combo_box_set_active_id(GTK_COMBO_BOX(stage->ui->keymap_key),message);
+}
+
+static void mount_scene(GtkWidget *overlay,gpointer data) {
+    KeyboardStage *stage=data;
+    if(stage->web) return;
+    g_autofree char *exe=g_file_read_link("/proc/self/exe",NULL);
+    if(!exe) return;
+    g_autofree char *dir=g_path_get_dirname(exe);
+    g_autofree char *file=g_build_filename(dir,"F75","index.html",NULL);
+    if(!g_file_test(file,G_FILE_TEST_IS_REGULAR)) {
+        if(!g_path_is_absolute(__FILE__)) return;
+        g_autofree char *source=g_path_get_dirname(__FILE__);
+        g_free(file);
+        file=g_build_filename(source,"..","AulaF75MaxDriver","Resources","F75","index.html",NULL);
+        if(!g_file_test(file,G_FILE_TEST_IS_REGULAR)) return;
     }
-    cairo_stroke(cr);
-    cairo_arc(cr,16.1,1,.36,0,2*G_PI); cairo_set_source_rgba(cr,1,1,1,.22);
-    cairo_set_line_width(cr,.02); cairo_stroke(cr);
+    g_autofree char *uri=g_filename_to_uri(file,NULL,NULL);
+    stage->web=webkit_web_view_new();
+    WebKitWebView *web=WEBKIT_WEB_VIEW(stage->web);
+    WebKitSettings *settings=webkit_web_view_get_settings(web);
+    webkit_settings_set_enable_webgl(settings,TRUE);
+    webkit_settings_set_allow_file_access_from_file_urls(settings,TRUE);
+    WebKitUserContentManager *manager=webkit_web_view_get_user_content_manager(web);
+    g_signal_connect_object(manager,"script-message-received::aula",G_CALLBACK(scene_message),overlay,0);
+    webkit_user_content_manager_register_script_message_handler(manager,"aula",NULL);
+    gtk_widget_set_can_target(stage->web,FALSE);
+    gtk_widget_set_opacity(stage->web,0);
+    gtk_overlay_add_overlay(GTK_OVERLAY(overlay),stage->web);
+    webkit_web_view_load_uri(web,uri);
+}
+
+static void scene_updated(GObject *web,GAsyncResult *result,gpointer data) {
+    GObject *area=data;
+    KeyboardStage *s=g_object_get_data(area,"scene");
+    GError *error=NULL;
+    JSCValue *value=webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(web),result,&error);
+    g_clear_object(&value);
+    s->pending=FALSE;
+    if(error) {
+        s->ready=FALSE;
+        gtk_widget_set_visible(GTK_WIDGET(web),FALSE);
+        g_error_free(error);
+    }
+    if(!s->ready || s->resend) gtk_widget_queue_draw(GTK_WIDGET(area));
+    g_object_unref(area);
+}
+
+static void update_scene(GtkDrawingArea *area,KeyboardStage *stage,const uint32_t *palette) {
+    if(stage->pending) { stage->resend=TRUE; return; }
+    stage->resend=FALSE;
+    GString *js=g_string_new("apply([");
+    for(int i=0;i<preview_key_count;i++) g_string_append_printf(js,"%s%u",i?",":"",palette[i]&0xffffff);
+    g_string_append(js,"],[");
+    gboolean first=TRUE;
+    for(int i=0;i<preview_key_count;i++) if(palette[i]&0x1000000) {
+        g_string_append_printf(js,"%s%d",first?"":",",i);
+        first=FALSE;
+    }
+    g_string_append(js,"],");
+    GdkPixbuf *frame=NULL;
+    if(stage->kind==2 && stage->ui->display_frames && stage->ui->display_frames->len)
+        frame=g_ptr_array_index(stage->ui->display_frames,stage->ui->current_frame);
+    if(frame==stage->last_frame) g_string_append(js,"null");
+    else {
+        g_set_object(&stage->last_frame,frame);
+        g_autofree char *bytes=NULL;
+        gsize size=0;
+        if(frame && gdk_pixbuf_save_to_buffer(frame,&bytes,&size,"png",NULL,NULL)) {
+            g_autofree char *encoded=g_base64_encode((guchar *)bytes,size);
+            g_string_append_printf(js,"'%s'",encoded);
+        } else g_string_append(js,"''");
+    }
+    g_string_append(js,")");
+    stage->pending=TRUE;
+    webkit_web_view_evaluate_javascript(WEBKIT_WEB_VIEW(stage->web),js->str,-1,NULL,NULL,NULL,
+                                        scene_updated,g_object_ref(area));
+    g_string_free(js,TRUE);
 }
 
 static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data) {
@@ -160,20 +249,11 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
             stage->music_frame_time = now;
         }
     }
-    double unit=fmin((width-32.)/17.1,(height-24.)/7.4);
-    if(!stage->caps || stage->width!=width || stage->height!=height) {
-        if(stage->caps) cairo_surface_destroy(stage->caps);
-        if(stage->base) cairo_surface_destroy(stage->base);
-        for(int i=0;i<stage->halo_count;i++) cairo_surface_destroy(stage->halos[i]);
-        stage->halo_count=0;
-        stage->base=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
-        stage->caps=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
-        stage->width=width; stage->height=height;
-        cairo_t *cache=cairo_create(stage->base); stage_transform(cache,width,height); paint_case(cache); cairo_destroy(cache);
-        cache=cairo_create(stage->caps); stage_transform(cache,width,height); paint_caps(cache,unit>=24); cairo_destroy(cache);
-    }
-    cairo_set_source_surface(cr,stage->base,0,0); cairo_paint(cr);
-    cairo_save(cr); stage_transform(cr,width,height);
+    if(preview_key_count!=G_N_ELEMENTS(f_ids)) return;
+    FScene *scene=&stage->scene;
+    uint32_t palette[96]={0};
+    const char *key_id=stage->kind==3 ? gtk_combo_box_get_active_id(GTK_COMBO_BOX(stage->ui->keymap_key)) : NULL;
+    int selected_key=key_id ? atoi(key_id) : -1;
     double colors[96][3];
     for(int i=0;i<preview_key_count;i++) {
         PreviewKey k=preview_keys[i];
@@ -186,51 +266,26 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
         } else {
             effect_color(settings,(k.x+k.w/2)/16.,(k.y+k.h/2)/6.4,time,colors[i]);
         }
-        int sprite=0;
-        while(sprite<stage->halo_count && stage->halo_widths[sprite]!=k.w) sprite++;
-        if(sprite==stage->halo_count && sprite<16) {
-            stage->halo_widths[sprite]=k.w;
-            cairo_surface_t *mask=cairo_image_surface_create(CAIRO_FORMAT_A8,(int)ceil((k.w+.6)*unit),(int)ceil(1.6*unit));
-            cairo_t *halo=cairo_create(mask); cairo_scale(halo,unit,unit);
-            for(int j=7;j>=0;j--) {
-                rounded(halo,.3-.025*j,.3-.025*j,k.w+.05*j,1+.05*j,.14+.025*j);
-                cairo_set_source_rgba(halo,1,1,1,.055); cairo_fill(halo);
-            }
-            cairo_destroy(halo); stage->halos[sprite]=mask; stage->halo_count++;
-        }
-        if(sprite<stage->halo_count) {
-            double x=k.x+.55-.3, y=k.y+.5-.3; cairo_user_to_device(cr,&x,&y);
-            cairo_save(cr); cairo_identity_matrix(cr);
-            cairo_set_source_rgb(cr,colors[i][0],colors[i][1],colors[i][2]);
-            cairo_mask_surface(cr,stage->halos[sprite],x,y); cairo_restore(cr);
-        }
+        gboolean selected=selected_key==i || (stage->kind==4 && stage->ui->key_selected[i]);
+        palette[i]=selected ? 0x1000000 : 0;
+        for(int j=0;j<3;j++) palette[i]|=(uint32_t)CLAMP(colors[i][j]*255,0,255)<<(16-j*8);
     }
-    cairo_restore(cr);
-    cairo_set_source_surface(cr,stage->caps,0,0); cairo_paint(cr);
-    cairo_save(cr); stage_transform(cr,width,height);
-    const char *key_id = stage->kind == 3
-        ? gtk_combo_box_get_active_id(GTK_COMBO_BOX(stage->ui->keymap_key)) : NULL;
-    int selected_key = key_id ? atoi(key_id) : -1;
-    for(int i=0;i<preview_key_count;i++) {
-        PreviewKey k=preview_keys[i];
-        rounded(cr,k.x+.625,k.y+.575,k.w-.15,k.h-.15,.13);
-        if (stage->kind == 5) {
-            cairo_set_operator(cr,CAIRO_OPERATOR_SCREEN);
-            cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.62);
-            cairo_fill_preserve(cr);
-            cairo_set_operator(cr,CAIRO_OPERATOR_OVER);
-        }
-        gboolean selected = selected_key == i || (stage->kind == 4 && stage->ui->key_selected[i]);
-        if (selected) cairo_set_source_rgb(cr,.54,.71,1);
-        else cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.45);
-        cairo_set_line_width(cr,selected ? .09 : .03); cairo_stroke(cr);
-        cairo_set_source_rgba(cr,colors[i][0],colors[i][1],colors[i][2],.95);
-        if(k.w==6.25) {
-            rounded(cr,k.x+.55+k.w/2-.45,k.y+.5+k.h-.24,.9,.05,.025); cairo_fill(cr);
-        } else if(!strcmp(k.label,"Caps")) {
-            cairo_arc(cr,k.x+.55-.3,k.y+.5+k.h/2,.06,0,2*G_PI); cairo_fill(cr);
-        }
-    }
+    if(stage->ready) { update_scene(area,stage,palette); return; }
+    if(!stage_geometry(stage,width,height)) return;
+    cairo_surface_flush(stage->frame);
+    uint32_t *pixels=(uint32_t *)cairo_image_surface_get_data(stage->frame);
+    for(int i=0;i<width*height;i++) pixels[i]=f_color(scene->surface[i],palette);
+    cairo_surface_mark_dirty(stage->frame);
+    cairo_set_source_surface(cr,stage->frame,0,0);
+    cairo_paint(cr);
+    double u=scene->unit;
+    cairo_save(cr);
+    FPoint panel=scene->anchors[96];
+    cairo_translate(cr,panel.x,panel.y);
+    cairo_matrix_t transform;
+    cairo_matrix_init(&transform,u*cos(scene->yaw),0,u*sin(scene->pitch)*sin(scene->yaw),u*cos(scene->pitch),0,0);
+    cairo_transform(cr,&transform);
+    cairo_translate(cr,-15.05,-1);
     if(stage->kind==2 && stage->ui->display_frames && stage->ui->display_frames->len) {
         GdkPixbuf *frame=g_ptr_array_index(stage->ui->display_frames,stage->ui->current_frame);
         cairo_save(cr);
@@ -252,9 +307,9 @@ static void draw_keyboard(GtkDrawingArea *area, cairo_t *cr, int width, int heig
 static void free_stage(gpointer data) {
     KeyboardStage *s=data;
     if(s->music_preview) aula_music_preview_destroy(s->music_preview);
-    if(s->caps) cairo_surface_destroy(s->caps);
-    if(s->base) cairo_surface_destroy(s->base);
-    for(int i=0;i<s->halo_count;i++) cairo_surface_destroy(s->halos[i]);
+    g_clear_object(&s->last_frame);
+    free(s->scene.surface);
+    if(s->frame) cairo_surface_destroy(s->frame);
     g_free(s);
 }
 
@@ -271,9 +326,23 @@ static GtkWidget *keyboard_stage(AulaLinuxUI *ui, int kind, int height) {
     gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area),height);
     KeyboardStage *stage=g_new0(KeyboardStage,1); stage->ui=ui; stage->kind=kind;
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area),draw_keyboard,stage,free_stage);
+    stage->pitch=.38;
+    stage->zoom=1;
+    g_object_set_data(G_OBJECT(area),"scene",stage);
+    GtkGesture *drag=gtk_gesture_drag_new();
+    g_signal_connect(drag,"drag-begin",G_CALLBACK(stage_drag_start),stage);
+    g_signal_connect(drag,"drag-update",G_CALLBACK(stage_drag),stage);
+    gtk_widget_add_controller(area,GTK_EVENT_CONTROLLER(drag));
+    GtkEventController *scroll=gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+    g_signal_connect(scroll,"scroll",G_CALLBACK(stage_scroll),stage);
+    gtk_widget_add_controller(area,scroll);
     add_class(area,"keyboard-stage");
-    gtk_widget_set_tooltip_text(area,L("Aula F75 Max keyboard preview"));
-    return area;
+    gtk_widget_set_tooltip_text(area,"Ctrl + ↕  ·  F75 by keshavV20 (adapted) · CC BY 4.0");
+    GtkWidget *overlay=gtk_overlay_new();
+    gtk_overlay_set_child(GTK_OVERLAY(overlay),area);
+    g_object_set_data(G_OBJECT(overlay),"scene",stage);
+    g_signal_connect(overlay,"map",G_CALLBACK(mount_scene),stage);
+    return overlay;
 }
 
 static void draw_swatch(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data) {
@@ -304,7 +373,7 @@ static void update_lighting_preview(AulaLinuxUI *ui) {
     gboolean dirty=ui->per_key_brightness || !ui->has_applied || !lighting_equal(current,ui->applied);
     gtk_label_set_text(GTK_LABEL(ui->apply_hint), L(dirty ? "Preview · not applied" : "Last sent"));
     g_autofree char *caption = g_strdup_printf("%s · %s", L("Effects"), L(rgb_modes[current.mode]));
-    gtk_expander_set_label(GTK_EXPANDER(ui->gallery), caption);
+    gtk_label_set_text(GTK_LABEL(ui->gallery), caption);
     gtk_widget_set_visible(ui->preview_badge,dirty);
     gtk_widget_set_sensitive(ui->revert_button,ui->has_applied && dirty && !ui->busy);
     gtk_widget_set_sensitive(ui->rgb_color,!current.colorful && !ui->busy);
@@ -315,7 +384,7 @@ static void update_lighting_preview(AulaLinuxUI *ui) {
         else gtk_widget_remove_css_class(button,"selected-effect");
         gtk_widget_queue_draw(button);
     }
-    gtk_widget_queue_draw(ui->lighting_stage);
+    stage_redraw(ui->lighting_stage);
     if(ui->profile_update) gtk_widget_set_sensitive(ui->profile_update,ui->selected_profile>=0 && !ui->busy);
 }
 
@@ -527,7 +596,7 @@ static void set_screen_frame(AulaLinuxUI *ui, int index) {
         GtkWidget *button=gtk_flow_box_child_get_child(GTK_FLOW_BOX_CHILD(child));
         if(i==index) add_class(button,"selected-effect"); else gtk_widget_remove_css_class(button,"selected-effect");
     }
-    gtk_widget_queue_draw(ui->screen_stage);
+    stage_redraw(ui->screen_stage);
 }
 static void thumbnail_clicked(GtkButton *button, gpointer data) {
     AulaLinuxUI *ui=data;
@@ -568,7 +637,7 @@ static void prepare_screen(AulaLinuxUI *ui) {
     gtk_label_set_text(GTK_LABEL(ui->frame_label),L("Preparing preview…"));
     gtk_widget_set_visible(ui->frame_strip,FALSE);
     gtk_widget_set_visible(g_object_get_data(G_OBJECT(ui->frame_strip),"scroller"),FALSE); ui->current_frame=0;
-    gtk_widget_queue_draw(ui->screen_stage); gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(ui->upload_progress),0);
+    stage_redraw(ui->screen_stage); gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(ui->upload_progress),0);
     ScreenJob *job=g_new0(ScreenJob,1); job->path=g_strdup(ui->selected_image_path);
     job->fit=selected_index(ui->fit_mode,0); job->crop=ui->photo_crop; job->generation=++ui->preview_generation;
     GTask *task=g_task_new(ui->window,NULL,screen_ready,ui);
@@ -597,9 +666,12 @@ static gboolean animate_previews(gpointer data) {
         if(g_get_monotonic_time()-ui->last_clock_redraw < 60*G_USEC_PER_SEC) return G_SOURCE_CONTINUE;
         ui->last_clock_redraw=g_get_monotonic_time();
     }
-    if(!g_strcmp0(page,"lighting")) {
-        if(gtk_widget_get_mapped(ui->lighting_stage)) gtk_widget_queue_draw(ui->lighting_stage);
-        if(gtk_widget_get_mapped(ui->music_stage)) gtk_widget_queue_draw(ui->music_stage);
+    if(!g_strcmp0(page,"home")) {
+        if(gtk_widget_get_mapped(ui->home_stage)) stage_redraw(ui->home_stage);
+    }
+    else if(!g_strcmp0(page,"lighting")) {
+        if(gtk_widget_get_mapped(ui->lighting_stage)) stage_redraw(ui->lighting_stage);
+        if(gtk_widget_get_mapped(ui->music_stage)) stage_redraw(ui->music_stage);
     }
     else if(!g_strcmp0(page,"screen")) {
         if(ui->display_bytes && ui->display_frames && ui->display_frames->len>1) {
@@ -610,7 +682,7 @@ static gboolean animate_previews(gpointer data) {
             while((guint)index+1<ui->display_frames->len && time>=fmax(bytes[index+1]/500.,.002)) { time-=fmax(bytes[index+1]/500.,.002); index++; }
             if(index!=ui->current_frame) set_screen_frame(ui,index);
         }
-        gtk_widget_queue_draw(ui->screen_stage);
+        stage_redraw(ui->screen_stage);
     }
     return G_SOURCE_CONTINUE;
 }

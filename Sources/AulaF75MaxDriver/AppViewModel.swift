@@ -66,7 +66,8 @@ final class AppViewModel: ObservableObject {
     private(set) var launchLighting: LightingSettings?
     @Published var keyResponseLevel = 1
     @Published var sleepTime = 1
-    @Published var gameModeEnabled = false
+    @Published private(set) var lastGameLock: Bool?
+    var gameModeEnabled: Bool { lastGameLock == true }
     @Published var launchAtLoginEnabled = LaunchAtLogin.isEnabled
     @Published var selectedLanguageCode: String
     @Published var isInputMonitoring = false
@@ -550,6 +551,7 @@ final class AppViewModel: ObservableObject {
 
         runTask(startMessage: L10n.text("Starting factory reset..."), onCompletion: { success in
             if success {
+                self.lastGameLock = nil
                 self.lastAppliedLighting = nil
                 self.lastPerKeyBrightness = nil
                 self.lightingBeforeOff = nil
@@ -884,6 +886,7 @@ final class AppViewModel: ObservableObject {
         runTask(startMessage: L10n.text("Applying performance settings...")) {
             let device = try WirelessAulaDevice.connect()
             try device.applyPerformance(level: level, sleepTime: sleep)
+            await MainActor.run { self.lastGameLock = false }
             return L10n.format(
                 "Performance set: %@, sleep %@.",
                 WirelessAulaLabels.keyResponseTitle(level),
@@ -899,6 +902,7 @@ final class AppViewModel: ObservableObject {
         runTask(startMessage: L10n.text("Restoring Command key / clearing lock...")) {
             let device = try WirelessAulaDevice.connect()
             try device.applyPerformance(level: level, sleepTime: sleep)
+            await MainActor.run { self.lastGameLock = false }
             return L10n.text("Command key restore sent; Fn layer unlocked.")
         }
     }
@@ -911,7 +915,7 @@ final class AppViewModel: ObservableObject {
             let device = try WirelessAulaDevice.connect()
             try device.setGameMode(enabled: enabled, level: level, sleepTime: sleep)
             await MainActor.run {
-                self.gameModeEnabled = enabled
+                self.lastGameLock = enabled
             }
             return enabled ? L10n.text("Game Mode enabled.") : L10n.text("Game Mode disabled.")
         }
@@ -969,6 +973,7 @@ final class AppViewModel: ObservableObject {
         let wasDonglePresent = isDonglePresent
         endpoints = AulaDevice.scanEndpoints()
         wirelessEndpoints = WirelessAulaDevice.scanEndpoints()
+        if !isDonglePresent { lastGameLock = nil }
         if !(reactiveUsesReceiver ? hasWirelessConfigurationReceiver : isKeymapDevicePresent) {
             reactiveTask?.cancel()
         }

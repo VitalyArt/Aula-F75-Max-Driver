@@ -4,6 +4,17 @@ import XCTest
 final class KeyboardLayoutTests: XCTestCase {
     private let layout = KeyboardLayout.f75Max
 
+    @MainActor
+    func testSceneIncludesEverySelectableKeyAndLCD() throws {
+        let view = KeyboardScene(frame: CGRect(x: 0, y: 0, width: 850, height: 370))
+        let board = try XCTUnwrap(view.scene?.rootNode.childNodes.first)
+        for key in layout.keys {
+            let parts = board.childNodes.filter { $0.name == key.id }
+            XCTAssertEqual(parts.count, 4, key.id)
+        }
+        XCTAssertNotNil(board.childNode(withName: "LCD", recursively: false))
+    }
+
     func testF75KeyCount() {
         // Rows from the reference photo: 13 + 15 + 15 + 14 + 14 + 9.
         XCTAssertEqual(layout.keys.count, 80)
