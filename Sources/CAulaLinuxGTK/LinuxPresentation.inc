@@ -427,7 +427,7 @@ static GtkWidget *keyboard_stage(AulaLinuxUI *ui, int kind, int height) {
     g_signal_connect(scroll,"scroll",G_CALLBACK(stage_scroll),stage);
     gtk_widget_add_controller(area,scroll);
     add_class(area,"keyboard-stage");
-    gtk_widget_set_tooltip_text(area,"Ctrl + ↕  ·  F75 by keshavV20 (adapted) · CC BY 4.0");
+    gtk_widget_set_tooltip_text(area,"Ctrl + ↕");
     GtkWidget *overlay=gtk_overlay_new();
     stage->overlay=overlay;
     gtk_overlay_set_child(GTK_OVERLAY(overlay),area);

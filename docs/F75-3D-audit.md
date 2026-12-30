@@ -2,7 +2,7 @@
 
 > Android uses a 2D Compose keyboard. The APK excludes the desktop scene, Filament and the native renderer.
 
-[The shared GLB](../Sources/AulaF75MaxDriver/Resources/F75/F75Max.glb) was exported from the original F75Max.scn inside F75Max-Scene.zip. The archive remains outside the repository. See [model credits](../Sources/AulaF75MaxDriver/Resources/F75-Credits.txt).
+[The shared GLB](../Sources/AulaF75MaxDriver/Resources/F75/F75Max.glb) was exported from the original F75Max.scn inside F75Max-Scene.zip. The archive remains outside the repository.
 
 The exported model contains 351 nodes and 346,272 triangles. Each of the 80 keys has a cap, a diffuser, front lettering and a hidden selection marker. The case, rotary control, Caps Lock indicator and LCD use the same coordinate system. Positions, normals and texture coordinates use 32-bit floats. Two UV sets preserve both tiled polymer textures and local cap coordinates. The LCD uses a top-left texture origin.
 

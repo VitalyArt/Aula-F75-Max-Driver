@@ -135,7 +135,7 @@ for (i,node) in board.childNodes.enumerated() {
     nodes.append(["name":name,"matrix":matrix,"mesh":i,"extras":extras])
 }
 precondition(keys.count == 80 && nodes.count == 351)
-let doc:JSON = ["asset":["version":"2.0","generator":"AULA F75 Max SceneKit export","copyright":"Adapted from F75 by keshavV20, CC BY 4.0"],
+let doc:JSON = ["asset":["version":"2.0","generator":"AULA F75 Max SceneKit export"],
     "scene":0,"scenes":[["nodes":Array(nodes.indices)]],"nodes":nodes,"meshes":meshes,"materials":materials,
     "textures":textures,"images":images,"extras":["keyIds":keys],"accessors":accessors,"bufferViews":views,
     "buffers":[["byteLength":binary.count]]]
