@@ -25,6 +25,7 @@ Open the [download page](https://github.com/VitalyArt/Aula-F75-Max-Driver/releas
 | --- | --- | --- |
 | macOS | macOS 14 or newer, Apple Silicon Mac | `.dmg` |
 | Linux | Debian / Ubuntu, amd64 (Intel / AMD) or arm64 (ARM64) | `.deb` |
+| [Windows (preview)](windows/README.md) | Windows 10 1809+ or 11, x64 / ARM64 (hardware validation pending) | `-Windows-x64.exe` or `-Windows-arm64.exe` when available |
 | Android | Android 9 or newer, USB OTG support | `.apk` |
 
 ### macOS

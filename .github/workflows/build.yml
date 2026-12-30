@@ -35,6 +35,12 @@ jobs:
       - name: Test release feed generation
         run: make packaging-test
 
+      - name: Check Windows reference packets against AulaCore
+        run: |
+          swiftc -o "$RUNNER_TEMP/reference" Sources/AulaCore/*.swift windows/Tests/Reference.swift
+          "$RUNNER_TEMP/reference" > "$RUNNER_TEMP/Reference.json"
+          diff -u windows/Tests/Reference.json "$RUNNER_TEMP/Reference.json"
+
       - name: Test macOS and portable Swift code
         run: make macos-test
 
@@ -181,6 +187,61 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
+  windows-build:
+    runs-on: windows-2025
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      AulaUpdateKey: ${{ vars.AULA_WINDOWS_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: python scripts/release/build-version.py
+      - run: dotnet run --project windows/Tests -c Release
+      - name: Publish standalone WinUI application
+        shell: pwsh
+        run: |
+          dotnet publish windows/App/Aula.csproj -c Release -r win-$env:ARCH --self-contained -p:Version=$env:AULA_RELEASE_VERSION -o windows/publish/$env:ARCH
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path "windows/publish/$env:ARCH/Aula.exe")) { throw "Missing app" }
+      - name: Build EXE installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          & $compiler "/DArch=$env:ARCH" "/DVersion=$env:AULA_RELEASE_VERSION" windows/installer.iss
+      - name: Check installation and removal
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\AulaSmoke"
+          $exe = (Get-ChildItem windows/dist/*.exe).FullName
+          foreach ($mode in @('CURRENTUSER','ALLUSERS')) {
+            $result = Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /$mode /DIR=$dir" -Wait -PassThru
+            if ($result.ExitCode -or !(Test-Path "$dir\Aula.exe")) { throw "Install failed" }
+            if ((Test-Path "$dir\current-user.flag") -ne ($mode -eq 'CURRENTUSER')) { throw "Wrong installation scope" }
+            $app = Start-Process "$dir\Aula.exe" -ArgumentList "--smoke-test" -PassThru
+            if (!$app.WaitForExit(60000)) {
+              $app.Kill()
+              throw "WinUI smoke test timed out"
+            }
+            if ($app.ExitCode) { throw "WinUI navigation failed: $($app.ExitCode)" }
+            $result = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT /NORESTART" -Wait -PassThru
+            if ($result.ExitCode -or (Test-Path "$dir\Aula.exe")) { throw "Uninstall failed" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aula-windows-${{ matrix.arch }}
+          path: windows/dist/*.exe
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/')
     needs:
@@ -188,6 +249,7 @@ jobs:
       - linux-build
       - linux-install-test
       - android-build
+      - windows-build
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -217,6 +279,28 @@ jobs:
         with:
           name: aula-f75-max-driver-android-apk
           path: release
+
+      - name: Download Windows installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: aula-windows-*
+          merge-multiple: true
+          path: release
+
+      - name: Verify installers and sign Windows updates when configured
+        env:
+          SIGNING_KEY: ${{ secrets.AULA_WINDOWS_SIGNING_KEY }}
+          PUBLIC_KEY: ${{ vars.AULA_WINDOWS_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          for arch in x64 arm64; do
+            file="release/AulaF75MaxDriver-v${AULA_RELEASE_VERSION}-Windows-$arch.exe"
+            test -s "$file"
+            if [[ -n "$SIGNING_KEY$PUBLIC_KEY" ]]; then
+              printf '%s' "$SIGNING_KEY" | openssl dgst -sha256 -sign /dev/stdin -out "$file.sig" "$file"
+              openssl dgst -sha256 -verify <(printf '%s' "$PUBLIC_KEY" | base64 -d | openssl pkey -pubin -inform DER) -signature "$file.sig" "$file"
+            fi
+          done
 
       - name: Publish release installers and signed feed
         env:
