@@ -424,6 +424,22 @@
 "Last sent" = "Последняя отправка";
 "Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "По Bluetooth доступен только заряд. Для настройки подключите USB-C или переключитесь на 2,4 ГГц.";
 
+"Colorful" = "Многоцветный";
+"Connect exactly one AULA F75 Max by USB-C." = "Подключите только одну AULA F75 Max через USB-C.";
+"Input monitor started: %d/%d interface(s) opened. Press keys or the knob to see raw reports below." = "Мониторинг ввода запущен. Открыто интерфейсов: %d/%d. Нажимайте клавиши или регулятор, чтобы увидеть исходные отчёты ниже.";
+"Input monitor stopped." = "Мониторинг ввода остановлен.";
+"Input monitor: failed to open %@ (IOReturn 0x%08x)." = "Монитор ввода не смог открыть %@ (IOReturn 0x%08x).";
+"Input: %@ rid=%d %@" = "Ввод %@ rid=%d %@";
+"Keymap byte experiment" = "Проверка байта карты клавиш";
+"Keymap dump (%d pages):\n%@" = "Дамп карты клавиш (%d стр.)\n%@";
+"Logs raw HID input reports (key presses, knob clicks) to the Operation Log below." = "Записывает исходные отчёты HID о нажатиях клавиш и регулятора в журнал операций ниже.";
+"Read-only dump of the keymap configuration block for protocol research. Does not modify the keyboard." = "Чтение блока назначений для изучения протокола. Настройки клавиатуры не меняются.";
+"Reading keymap pages (read-only, no write)..." = "Чтение страниц карты клавиш без записи…";
+"Write Test Byte" = "Записать тестовый байт";
+"Writes to the keyboard: sets one byte in one page, zeros the rest of all 9 pages, to help localize the knob's byte precisely. Factory Reset recovers if needed." = "Для поиска байта регулятора записывает один байт на одной странице клавиатуры и обнуляет остальные байты всех 9 страниц. При необходимости выполните сброс к заводским настройкам.";
+"Writing keymap page %d bytes %d-%d = 0x%02x (rest of all 9 pages zero)..." = "Запись страницы %d, байты %d-%d = 0x%02x (остальные байты всех 9 страниц обнуляются)…";
+"Wrote page %d bytes %d-%d = 0x%02x. Click the knob now and check the log above." = "Записана страница %d, байты %d-%d = 0x%02x. Нажмите регулятор и проверьте журнал выше.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Инструкция";
 "guide.intro" = "Удерживайте Fn и нажмите указанную клавишу.";
