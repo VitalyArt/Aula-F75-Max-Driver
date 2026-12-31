@@ -166,7 +166,9 @@ public func aulaLinuxRestoreCommand(
 ) {
     writeResult(buffer, capacity) {
         let backend = LinuxHIDBackend()
-        try backend.applyPerformance(level: Int(level), sleepTime: Int(sleepTime))
+        // Restoring the Command key only clears the Game Mode locks; the
+        // level/sleep arguments (unapplied Typing widgets) are not sent.
+        try backend.restoreCommandKey()
         return L10n.text("Command key restore sent; Fn layer unlocked.")
     }
 }

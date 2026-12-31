@@ -92,6 +92,25 @@ final class WirelessAulaDevice {
     private let transport: Transport
     private var batteryPipe: BatteryInputPipe?
 
+    // Response/sleep and Game Mode share one settings report, and devices
+    // are connected per operation, so the last successfully applied
+    // settings live here process-wide. They change only after a report
+    // was sent without error.
+    private nonisolated(unsafe) static var sharedSettings = AulaSharedSettings()
+    private static let sharedSettingsLock = NSLock()
+
+    private static func sharedSettingsSnapshot() -> AulaSharedSettings {
+        sharedSettingsLock.lock()
+        defer { sharedSettingsLock.unlock() }
+        return sharedSettings
+    }
+
+    private static func commitSharedSettings(_ settings: AulaSharedSettings) {
+        sharedSettingsLock.lock()
+        defer { sharedSettingsLock.unlock() }
+        sharedSettings = settings
+    }
+
     private init(rawDevice: IOHIDDevice, transport: Transport) throws {
         self.rawDevice = rawDevice
         self.outputReportSize = Self.intProperty(rawDevice, kIOHIDMaxOutputReportSizeKey)
@@ -258,10 +277,16 @@ final class WirelessAulaDevice {
     }
 
     func applyPerformance(level: Int, sleepTime: Int) throws {
-        let report = Self.keyResponseReport(
-            responseLevel: min(max(level, 1), 5),
-            fnSwitch: 1,
-            sleepTime: min(max(sleepTime, 0), 3)
+        var next = Self.sharedSettingsSnapshot()
+        next.applyPerformance(responseLevel: level, sleepTime: sleepTime)
+        let report = Self.gameModeReport(
+            responseLevel: next.responseLevel,
+            fnSwitch: next.fnSwitch,
+            sleepTime: next.sleepTime,
+            gameMode: next.gameMode,
+            disableAltTab: next.disableAltTab,
+            disableAltF4: next.disableAltF4,
+            disableWin: next.disableWin
         )
         switch transport {
         case .dongleRaw:
@@ -270,18 +295,23 @@ final class WirelessAulaDevice {
         case .wiredControl:
             try sendRawCompatibleReport(report, operation: "wired performance fallback")
         }
+        Self.commitSharedSettings(next)
     }
 
     func setGameMode(enabled: Bool, level: Int, sleepTime: Int) throws {
-        let value = enabled ? 1 : 0
+        // level/sleepTime are the not-yet-applied Typing values; applying
+        // Game Mode must not send them, so the last successfully applied
+        // performance settings are replayed instead.
+        var next = Self.sharedSettingsSnapshot()
+        next.applyGameMode(enabled: enabled)
         let report = Self.gameModeReport(
-            responseLevel: min(max(level, 1), 5),
-            fnSwitch: 1,
-            sleepTime: min(max(sleepTime, 0), 3),
-            gameMode: value,
-            disableAltTab: value,
-            disableAltF4: value,
-            disableWin: value
+            responseLevel: next.responseLevel,
+            fnSwitch: next.fnSwitch,
+            sleepTime: next.sleepTime,
+            gameMode: next.gameMode,
+            disableAltTab: next.disableAltTab,
+            disableAltF4: next.disableAltF4,
+            disableWin: next.disableWin
         )
         switch transport {
         case .dongleRaw:
@@ -290,6 +320,29 @@ final class WirelessAulaDevice {
         case .wiredControl:
             try sendRawCompatibleReport(report, operation: "wired game mode fallback")
         }
+        Self.commitSharedSettings(next)
+    }
+
+    func restoreCommandKey() throws {
+        var next = Self.sharedSettingsSnapshot()
+        next.applyGameMode(enabled: false)
+        let report = Self.gameModeReport(
+            responseLevel: next.responseLevel,
+            fnSwitch: next.fnSwitch,
+            sleepTime: next.sleepTime,
+            gameMode: next.gameMode,
+            disableAltTab: next.disableAltTab,
+            disableAltF4: next.disableAltF4,
+            disableWin: next.disableWin
+        )
+        switch transport {
+        case .dongleRaw:
+            try validateRawOutput()
+            try sendRawReport(report)
+        case .wiredControl:
+            try sendRawCompatibleReport(report, operation: "wired restore command fallback")
+        }
+        Self.commitSharedSettings(next)
     }
 
     private func validateRawOutput() throws {
@@ -456,10 +509,9 @@ final class WirelessAulaDevice {
         report[1] = 0x10
         report[2] = 0x00
         report[3] = 0x00
-        report[4] = 0x01
-        report[5] = 0x01
-        report[6] = 0x01
-        report[7] = 0x01
+        // Bytes 4-7 stay 0 here: they mirror the byte-12 restriction
+        // aggregate (see gameModeReport), and 1 engages the Win/Alt+Tab/
+        // Alt+F4 locks in firmware regardless of bytes 12-15.
         report[8] = UInt8(fnSwitch)
         report[9] = UInt8(sleepTime)
         report[11] = UInt8(responseLevel)
@@ -483,6 +535,11 @@ final class WirelessAulaDevice {
         report[13] = UInt8(disableAltTab)
         report[14] = UInt8(disableAltF4)
         report[15] = UInt8(disableWin)
+        let restrictionActive: UInt8 = (gameMode != 0 || disableAltTab != 0 || disableAltF4 != 0 || disableWin != 0) ? 1 : 0
+        report[4] = restrictionActive
+        report[5] = restrictionActive
+        report[6] = restrictionActive
+        report[7] = restrictionActive
         applyChecksum(&report, checksumIndex: 31)
         return report
     }

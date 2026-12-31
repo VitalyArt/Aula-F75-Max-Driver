@@ -211,10 +211,9 @@ object AulaWirelessReports {
         this[1] = 0x10.toByte()
         this[2] = 0x00.toByte()
         this[3] = 0x00.toByte()
-        this[4] = 0x01.toByte()
-        this[5] = 0x01.toByte()
-        this[6] = 0x01.toByte()
-        this[7] = 0x01.toByte()
+        // Bytes 4-7 stay 0 here: they mirror the byte-12 restriction
+        // aggregate (see gameModeReport), and 1 engages the Win/Alt+Tab/
+        // Alt+F4 locks in firmware regardless of bytes 12-15.
         this[8] = fnSwitch.toByte()
         this[9] = sleepTime.toByte()
         this[11] = responseLevel.toByte()
@@ -236,6 +235,11 @@ object AulaWirelessReports {
         this[13] = disableAltTab.toByte()
         this[14] = disableAltF4.toByte()
         this[15] = disableWin.toByte()
+        val restrictionActive = if (gameMode != 0 || disableAltTab != 0 || disableAltF4 != 0 || disableWin != 0) 1 else 0
+        this[4] = restrictionActive.toByte()
+        this[5] = restrictionActive.toByte()
+        this[6] = restrictionActive.toByte()
+        this[7] = restrictionActive.toByte()
         AulaChecksum.apply(this, 31)
     }
 
@@ -262,6 +266,49 @@ object AulaWirelessReports {
 
         AulaChecksum.apply(payload, if (includeReportID) 32 else 31)
         return payload
+    }
+}
+
+/**
+ * Effective fields of the shared op-7 settings report: response, sleep, Fn,
+ * Game Mode and its individual locks travel in one packet, so every write
+ * must replay the fields it does not change. The backend keeps the last
+ * successfully applied settings here (starting from the defaults below,
+ * which match the packets sent before any settings were applied) and only
+ * replaces them after a report was sent without error.
+ */
+data class AulaSharedSettings(
+    var responseLevel: Int = 1,
+    var sleepTime: Int = 1,
+    var fnSwitch: Int = 0,
+    var gameMode: Int = 0,
+    var disableAltTab: Int = 0,
+    var disableAltF4: Int = 0,
+    var disableWin: Int = 0
+) {
+    fun report(): ByteArray = AulaWirelessReports.gameModeReport(
+        responseLevel = responseLevel,
+        fnSwitch = fnSwitch,
+        sleepTime = sleepTime,
+        gameMode = gameMode,
+        disableAltTab = disableAltTab,
+        disableAltF4 = disableAltF4,
+        disableWin = disableWin
+    )
+
+    /** Latency update: touches only response and sleep. */
+    fun applyPerformance(responseLevel: Int, sleepTime: Int) {
+        this.responseLevel = responseLevel.coerceIn(1, 5)
+        this.sleepTime = sleepTime.coerceIn(0, 3)
+    }
+
+    /** Game Mode update: touches only Game Mode and its locks. */
+    fun applyGameMode(enabled: Boolean) {
+        val value = if (enabled) 1 else 0
+        gameMode = value
+        disableAltTab = value
+        disableAltF4 = value
+        disableWin = value
     }
 }
 

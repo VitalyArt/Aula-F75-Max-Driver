@@ -886,7 +886,6 @@ final class AppViewModel: ObservableObject {
         runTask(startMessage: L10n.text("Applying performance settings...")) {
             let device = try WirelessAulaDevice.connect()
             try device.applyPerformance(level: level, sleepTime: sleep)
-            await MainActor.run { self.lastGameLock = false }
             return L10n.format(
                 "Performance set: %@, sleep %@.",
                 WirelessAulaLabels.keyResponseTitle(level),
@@ -897,11 +896,9 @@ final class AppViewModel: ObservableObject {
 
     func restoreCommandKey() {
         guard isDonglePresent else { return }
-        let level = keyResponseLevel
-        let sleep = sleepTime
         runTask(startMessage: L10n.text("Restoring Command key / clearing lock...")) {
             let device = try WirelessAulaDevice.connect()
-            try device.applyPerformance(level: level, sleepTime: sleep)
+            try device.restoreCommandKey()
             await MainActor.run { self.lastGameLock = false }
             return L10n.text("Command key restore sent; Fn layer unlocked.")
         }

@@ -306,10 +306,9 @@ public enum AulaWirelessReports {
         report[1] = 0x10
         report[2] = 0x00
         report[3] = 0x00
-        report[4] = 0x01
-        report[5] = 0x01
-        report[6] = 0x01
-        report[7] = 0x01
+        // Bytes 4-7 stay 0 here: they mirror the byte-12 restriction
+        // aggregate (see gameModeReport), and 1 engages the Win/Alt+Tab/
+        // Alt+F4 locks in firmware regardless of bytes 12-15.
         report[8] = UInt8(fnSwitch)
         report[9] = UInt8(sleepTime)
         report[11] = UInt8(responseLevel)
@@ -333,6 +332,11 @@ public enum AulaWirelessReports {
         report[13] = UInt8(disableAltTab)
         report[14] = UInt8(disableAltF4)
         report[15] = UInt8(disableWin)
+        let restrictionActive: UInt8 = (gameMode != 0 || disableAltTab != 0 || disableAltF4 != 0 || disableWin != 0) ? 1 : 0
+        report[4] = restrictionActive
+        report[5] = restrictionActive
+        report[6] = restrictionActive
+        report[7] = restrictionActive
         AulaChecksum.apply(to: &report, checksumIndex: 31)
         return report
     }
@@ -352,5 +356,52 @@ public enum AulaWirelessReports {
         let checksumIndex = includeReportID ? 32 : 31
         AulaChecksum.apply(to: &payload, checksumIndex: checksumIndex)
         return payload
+    }
+}
+
+/// Effective fields of the shared op-7 settings report: response, sleep, Fn,
+/// Game Mode and its individual locks travel in one packet, so every write
+/// must replay the fields it does not change. Backends keep the last
+/// successfully applied settings here (starting from the defaults below,
+/// which match the packets sent before any settings were applied) and only
+/// replace them after a report was sent without error.
+public struct AulaSharedSettings: Equatable {
+    public var responseLevel = 1
+    public var sleepTime = 1
+    public var fnSwitch = 0
+    public var gameMode = 0
+    public var disableAltTab = 0
+    public var disableAltF4 = 0
+    public var disableWin = 0
+
+    public init() {}
+
+    public func report() -> [UInt8] {
+        AulaWirelessReports.gameModeReport(
+            responseLevel: responseLevel,
+            fnSwitch: fnSwitch,
+            sleepTime: sleepTime,
+            gameMode: gameMode,
+            disableAltTab: disableAltTab,
+            disableAltF4: disableAltF4,
+            disableWin: disableWin
+        )
+    }
+
+    /// Latency update: touches only response and sleep, preserving Fn,
+    /// Game Mode and the individual locks.
+    public mutating func applyPerformance(responseLevel: Int, sleepTime: Int) {
+        self.responseLevel = min(max(responseLevel, 1), 5)
+        self.sleepTime = min(max(sleepTime, 0), 3)
+    }
+
+    /// Game Mode update: touches only Game Mode and its locks, preserving
+    /// response, sleep and Fn.
+    public mutating func applyGameMode(enabled: Bool) {
+        let value = enabled ? 1 : 0
+        gameMode = value
+        disableAltTab = value
+        disableAltF4 = value
+        disableWin = value
     }
 }

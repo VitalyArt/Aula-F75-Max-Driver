@@ -154,7 +154,41 @@ internal sealed class Keyboard : IDisposable
             Thread.Sleep(35);
         }
     }
-    public void Configure(byte level, byte sleep, bool game) => WriteReports([Performance(level, sleep, game)]);
+    // Keyboards are created per operation, so the last successfully applied
+    // shared settings live here process-wide; they change only after a
+    // report was written without error.
+    static readonly object SettingsLock = new();
+    static SharedSettings saved = new();
+    static SharedSettings Snapshot()
+    {
+        lock (SettingsLock) return saved.Clone();
+    }
+    static void Commit(SharedSettings settings)
+    {
+        lock (SettingsLock) saved = settings;
+    }
+    public void Configure(byte level, byte sleep, bool game)
+    {
+        var next = Snapshot();
+        next.ApplyPerformance(level, sleep);
+        next.ApplyGameMode(game);
+        WriteReports([next.Report()]);
+        Commit(next);
+    }
+    public void ConfigurePerformance(byte level, byte sleep)
+    {
+        var next = Snapshot();
+        next.ApplyPerformance(level, sleep);
+        WriteReports([next.Report()]);
+        Commit(next);
+    }
+    public void ConfigureGameMode(bool game)
+    {
+        var next = Snapshot();
+        next.ApplyGameMode(game);
+        WriteReports([next.Report()]);
+        Commit(next);
+    }
     public void Apply(Light l)
     {
         var block = Lighting(l);

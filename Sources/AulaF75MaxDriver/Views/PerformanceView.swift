@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Key response, sleep, and Game Mode. Game Mode lives here, next to the
-/// settings it also sends (`setGameMode` sends the current response and sleep
-/// values), so the user can see exactly what goes to the keyboard.
+/// Typing settings it shares a report with: each section replays the other's
+/// last applied values, so neither overwrites the other.
 struct PerformanceView: View {
     @EnvironmentObject private var model: AppViewModel
 

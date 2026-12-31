@@ -131,7 +131,7 @@ sealed partial class Shell
             Card(Flow(game, Btn(Strings.T("Восстановить Win и сочетания"), async () =>
             {
                 game.IsChecked = false;
-                await Send(k => k.Configure(response, sleep, false), false);
+                await Send(k => k.ConfigureGameMode(false), false);
             }))),
             Btn(Strings.T("Применить через приёмник"), async () =>
             {

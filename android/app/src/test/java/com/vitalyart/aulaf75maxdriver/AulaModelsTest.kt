@@ -49,6 +49,64 @@ class AulaModelsTest {
     }
 
     @Test
+    fun `latency keeps previously applied game mode`() {
+        val settings = AulaSharedSettings()
+        settings.applyGameMode(true)
+
+        settings.applyPerformance(5, 0)
+        val report = settings.report()
+
+        assertEquals(5.toByte(), report[11])
+        assertEquals(0.toByte(), report[9])
+        assertEquals(1.toByte(), report[12])
+        assertEquals(1.toByte(), report[13])
+        assertEquals(1.toByte(), report[14])
+        assertEquals(1.toByte(), report[15])
+        assertTrue((4..7).all { report[it] == 1.toByte() })
+    }
+
+    @Test
+    fun `latency keeps individual locks and fn`() {
+        val settings = AulaSharedSettings()
+        settings.fnSwitch = 1
+        settings.disableWin = 1
+
+        settings.applyPerformance(2, 3)
+        val report = settings.report()
+
+        assertEquals(1.toByte(), report[8])
+        assertEquals(0.toByte(), report[12])
+        assertEquals(1.toByte(), report[15])
+        assertTrue((4..7).all { report[it] == 1.toByte() })
+    }
+
+    @Test
+    fun `game mode keeps previously applied latency`() {
+        val settings = AulaSharedSettings()
+        settings.applyPerformance(4, 3)
+
+        settings.applyGameMode(true)
+        val report = settings.report()
+
+        assertEquals(4.toByte(), report[11])
+        assertEquals(3.toByte(), report[9])
+        assertTrue((12..15).all { report[it] == 1.toByte() })
+        assertTrue((4..7).all { report[it] == 1.toByte() })
+    }
+
+    @Test
+    fun `game mode off clears restriction bytes`() {
+        val settings = AulaSharedSettings()
+        settings.applyGameMode(true)
+        settings.applyGameMode(false)
+
+        val report = settings.report()
+
+        assertTrue((12..15).all { report[it] == 0.toByte() })
+        assertTrue((4..7).all { report[it] == 0.toByte() })
+    }
+
+    @Test
     fun `wired high bandwidth endpoint is detected as display`() {
         val endpoint = HIDEndpointInfo(
             id = "wired-display",
