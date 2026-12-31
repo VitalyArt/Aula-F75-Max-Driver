@@ -97,7 +97,9 @@ section, .guide-heading { padding:clamp(56px,7.5vw,110px) var(--edge) }
 .download-options { gap:12px }
 .asset-choice { display:grid; gap:6px }
 .release-info,.download-hint,.architecture-label,.muted,.copy-status { font-size:14px }
-.platform-grid,.feature-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:22px }
+.platform-grid,.feature-grid { display:grid; gap:22px }
+.platform-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.feature-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
 .platform-card { padding:clamp(20px,2.2vw,36px); border-radius:26px; background:white; display:flex; flex-direction:column }
 .platform-card .download { margin-top:auto }
 .guide-link { margin-top:24px; font-weight:550 }
