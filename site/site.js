@@ -13,10 +13,11 @@
   const dictionary = () => translations[language];
 
   function validAssets(platform) {
-    const extension = { macos: ".dmg", linux: ".deb", android: ".apk" }[platform];
+    const extension = { macos: ".dmg", windows: ".exe", linux: ".deb", android: ".apk" }[platform];
     return assets.filter(asset => {
       if (!asset || typeof asset.name !== "string" || !asset.name.toLowerCase().endsWith(extension)) return false;
       try {
+        if (platform === "windows" && !/^AulaF75MaxDriver-v[0-9a-z.-]+-Windows-(x64|arm64)\.exe$/i.test(asset.name)) return false;
         const url = new URL(asset.browser_download_url);
         return url.protocol === "https:" && url.hostname === "github.com" &&
           url.pathname.startsWith("/VitalyArt/Aula-F75-Max-Driver/releases/download/");
@@ -28,16 +29,15 @@
     document.querySelectorAll("[data-platform]").forEach(container => {
       const platform = container.dataset.platform;
       const candidates = validAssets(platform);
-      // A single desktop/mobile package needs no additional choice. Linux packages
-      // remain explicit when a release offers more than one architecture.
-      const choices = platform === "linux" ? candidates : candidates.slice(0, 1);
+      const multiArch = platform === "linux" || platform === "windows";
+      const choices = multiArch ? candidates : candidates.slice(0, 1);
       const info = container.querySelector(".release-info");
       info.hidden = !releaseVersion || choices.length === 0;
-      const format = { macos: "DMG", linux: "DEB", android: "APK" }[platform];
+      const format = { macos: "DMG", windows: "EXE", linux: "DEB", android: "APK" }[platform];
       info.textContent = info.hidden ? "" : `${dictionary().version} ${releaseVersion} · ${format}`;
       const options = container.querySelector(".download-options");
       options.replaceChildren();
-      const key = {macos: "downloadMac", linux: "downloadLinux", android: "downloadAndroid"}[platform];
+      const key = {macos: "downloadMac", windows: "downloadWindows", linux: "downloadLinux", android: "downloadAndroid"}[platform];
       (choices.length ? choices : [null]).forEach(asset => {
         const wrapper = document.createElement("div");
         wrapper.className = "asset-choice";
@@ -45,11 +45,11 @@
         link.className = "button";
         link.href = asset ? asset.browser_download_url : releasePage;
         link.textContent = dictionary()[asset ? key : "downloadPage"];
-        if (asset && platform === "linux") {
-          const architecture = asset.name.match(/_([^_]+)\.deb$/i)?.[1];
+        if (asset && multiArch) {
+          const architecture = platform === "windows" ? asset.name.match(/-Windows-(x64|arm64)\.exe$/i)?.[1] : asset.name.match(/_([^_]+)\.deb$/i)?.[1];
           const label = document.createElement("span");
           label.className = "architecture-label";
-          const family = { amd64: "Intel / AMD", x86_64: "Intel / AMD", arm64: "ARM", aarch64: "ARM" }[architecture?.toLowerCase()];
+          const family = { x64: "Intel / AMD", amd64: "Intel / AMD", x86_64: "Intel / AMD", arm64: "ARM", aarch64: "ARM" }[architecture?.toLowerCase()];
           const description = family ? `${family} (${architecture})` : architecture || asset.name;
           label.textContent = `${dictionary().architecture}: ${description}`;
           wrapper.append(label);
@@ -109,6 +109,7 @@
     const os = navigator.userAgentData?.platform || navigator.platform;
     let platform;
     if (/Android/i.test(navigator.userAgent)) platform = "android";
+    else if (/^Win/i.test(os)) platform = "windows";
     else if (/Mac/i.test(os) && navigator.maxTouchPoints < 2) platform = "macos";
     else if (/Linux/i.test(os) && !/CrOS/i.test(navigator.userAgent)) platform = "linux";
     if (!platform || !validAssets(platform).length) return;

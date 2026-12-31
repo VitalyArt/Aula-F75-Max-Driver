@@ -13,6 +13,13 @@ def publish():
     if not feed.is_file():
         raise ValueError(f'Missing signed appcast: {feed}')
     assets = [*assets, feed]
+    for arch in ('x64', 'arm64'):
+        installer = directory / f"{identity['asset_base']}-Windows-{arch}.exe"
+        if installer.is_file():
+            assets.append(installer)
+            signature = installer.with_suffix('.exe.sig')
+            if signature.is_file():
+                assets.append(signature)
     tag = identity['tag']
     exists = subprocess.run(['gh', 'release', 'view', tag], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
     if exists:
