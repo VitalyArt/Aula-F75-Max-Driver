@@ -139,7 +139,11 @@ public static class Packets
         if (response is < 1 or > 5 || sleep > 3)
             throw new ArgumentOutOfRangeException();
         byte g = (byte)(game ? 1 : 0);
-        return Radio(7, 16, 0, [0, 1, 1, 1, 1, 1, sleep, 0, response, g, g, g, g, 0, 0xaa, 0x55]);
+        // Report bytes 4-7 mirror the byte-12 restriction aggregate (g);
+        // hardcoding them to 1 engages the Win/Alt+Tab/Alt+F4 locks on
+        // every settings packet, including plain response/sleep updates.
+        // Byte 8 (fnSwitch) stays 0 so settings packets never latch Fn.
+        return Radio(7, 16, 0, [0, g, g, g, g, 0, sleep, 0, response, g, g, g, g, 0, 0xaa, 0x55]);
     }
     static void Rgb(byte[] b, int i, int color)
     {

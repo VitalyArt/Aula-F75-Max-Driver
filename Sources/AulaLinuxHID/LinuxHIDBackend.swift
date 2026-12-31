@@ -434,7 +434,7 @@ public final class LinuxHIDBackend {
             device,
             AulaWirelessReports.keyResponseReport(
                 responseLevel: min(max(level, 1), 5),
-                fnSwitch: 1,
+                fnSwitch: 0,
                 sleepTime: min(max(sleepTime, 0), 3)
             ),
             operation: "performance"
@@ -450,7 +450,7 @@ public final class LinuxHIDBackend {
             device,
             AulaWirelessReports.gameModeReport(
                 responseLevel: min(max(level, 1), 5),
-                fnSwitch: 1,
+                fnSwitch: 0,
                 sleepTime: min(max(sleepTime, 0), 3),
                 gameMode: value,
                 disableAltTab: value,

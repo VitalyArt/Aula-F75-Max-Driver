@@ -20,7 +20,7 @@ enum Reference {
             "radioLED": Data(AulaWirelessReports.perKeyReports(colors: colors, brightness: 4).joined()),
             "macro": Data(try F75MaxMacros.payload(for: macros)),
             "radioMacro": Data(try F75MaxMacros.wirelessReports(for: macros).joined()),
-            "game": Data(AulaWirelessReports.gameModeReport(responseLevel: 3, fnSwitch: 1, sleepTime: 2, gameMode: 1, disableAltTab: 1, disableAltF4: 1, disableWin: 1)),
+            "game": Data(AulaWirelessReports.gameModeReport(responseLevel: 3, fnSwitch: 0, sleepTime: 2, gameMode: 1, disableAltTab: 1, disableAltF4: 1, disableWin: 1)),
             "rgb": Data(AulaWirelessReports.rgbLEDReport(mode: 1, brightness: 5, speed: 2, direction: 3, colorful: 1, color: 0xfedcba))
         ]
         let encoder = JSONEncoder()

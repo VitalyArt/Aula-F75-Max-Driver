@@ -242,7 +242,7 @@ class AndroidAulaBackend(private val context: Context) {
                 session,
                 AulaWirelessReports.keyResponseReport(
                     responseLevel = level.coerceIn(1, 5),
-                    fnSwitch = 1,
+                    fnSwitch = 0,
                     sleepTime = sleepTime.coerceIn(0, 3)
                 ),
                 "performance"
@@ -258,7 +258,7 @@ class AndroidAulaBackend(private val context: Context) {
                 session,
                 AulaWirelessReports.gameModeReport(
                     responseLevel = level.coerceIn(1, 5),
-                    fnSwitch = 1,
+                    fnSwitch = 0,
                     sleepTime = sleepTime.coerceIn(0, 3),
                     gameMode = value,
                     disableAltTab = value,

@@ -306,10 +306,9 @@ public enum AulaWirelessReports {
         report[1] = 0x10
         report[2] = 0x00
         report[3] = 0x00
-        report[4] = 0x01
-        report[5] = 0x01
-        report[6] = 0x01
-        report[7] = 0x01
+        // Bytes 4-7 stay 0 here: they mirror the byte-12 restriction
+        // aggregate (see gameModeReport), and 1 engages the Win/Alt+Tab/
+        // Alt+F4 locks in firmware regardless of bytes 12-15.
         report[8] = UInt8(fnSwitch)
         report[9] = UInt8(sleepTime)
         report[11] = UInt8(responseLevel)
@@ -333,6 +332,11 @@ public enum AulaWirelessReports {
         report[13] = UInt8(disableAltTab)
         report[14] = UInt8(disableAltF4)
         report[15] = UInt8(disableWin)
+        let restrictionActive: UInt8 = (gameMode != 0 || disableAltTab != 0 || disableAltF4 != 0 || disableWin != 0) ? 1 : 0
+        report[4] = restrictionActive
+        report[5] = restrictionActive
+        report[6] = restrictionActive
+        report[7] = restrictionActive
         AulaChecksum.apply(to: &report, checksumIndex: 31)
         return report
     }

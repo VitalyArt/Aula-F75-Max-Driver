@@ -211,10 +211,9 @@ object AulaWirelessReports {
         this[1] = 0x10.toByte()
         this[2] = 0x00.toByte()
         this[3] = 0x00.toByte()
-        this[4] = 0x01.toByte()
-        this[5] = 0x01.toByte()
-        this[6] = 0x01.toByte()
-        this[7] = 0x01.toByte()
+        // Bytes 4-7 stay 0 here: they mirror the byte-12 restriction
+        // aggregate (see gameModeReport), and 1 engages the Win/Alt+Tab/
+        // Alt+F4 locks in firmware regardless of bytes 12-15.
         this[8] = fnSwitch.toByte()
         this[9] = sleepTime.toByte()
         this[11] = responseLevel.toByte()
@@ -236,6 +235,11 @@ object AulaWirelessReports {
         this[13] = disableAltTab.toByte()
         this[14] = disableAltF4.toByte()
         this[15] = disableWin.toByte()
+        val restrictionActive = if (gameMode != 0 || disableAltTab != 0 || disableAltF4 != 0 || disableWin != 0) 1 else 0
+        this[4] = restrictionActive.toByte()
+        this[5] = restrictionActive.toByte()
+        this[6] = restrictionActive.toByte()
+        this[7] = restrictionActive.toByte()
         AulaChecksum.apply(this, 31)
     }
 
