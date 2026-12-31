@@ -391,6 +391,15 @@
 "Last sent" = "Последняя отправка";
 "Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "По Bluetooth доступен только заряд. Для настройки подключите USB-C или переключитесь на 2,4 ГГц.";
 
+"0 entries" = "Записей: 0";
+"Colorful" = "Многоцветный";
+"Connect exactly one AULA F75 Max by USB-C." = "Подключите только одну AULA F75 Max через USB-C.";
+"Failed to encode image." = "Не удалось закодировать изображение.";
+"Linux app started." = "Приложение Linux запущено.";
+"No output." = "Нет вывода.";
+"Open Activity Log" = "Открыть журнал действий";
+"Rescan finished." = "Повторное сканирование завершено.";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Инструкция";
 "guide.intro" = "Удерживайте Fn и нажмите указанную клавишу.";

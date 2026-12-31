@@ -413,6 +413,32 @@
 "Last sent" = "Last sent";
 "Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard." = "Bluetooth only reports battery. Use USB-C or switch to 2.4G to edit the keyboard.";
 
+"%@ keymap sent. Test the changed keys." = "%@ keymap sent. Test the changed keys.";
+"Action for %@" = "Action for %@";
+"Apply Layer" = "Apply Layer";
+"Apply Layer…" = "Apply Layer…";
+"Base" = "Base";
+"Bluetooth connected" = "Bluetooth connected";
+"Colorful" = "Colorful";
+"Confirm that your keyboard matches the preview. Applying the local profile may overwrite assignments made in other apps." = "Confirm that your keyboard matches the preview. Applying the local profile may overwrite assignments made in other apps.";
+"Connect exactly one AULA F75 Max by USB-C." = "Connect exactly one AULA F75 Max by USB-C.";
+"Could not prepare the keymap: %@" = "Could not prepare the keymap: %@";
+"Could not save the local keymap: %@" = "Could not save the local keymap: %@";
+"Factory action" = "Factory action";
+"Key Mapping" = "Key Mapping";
+"Layer" = "Layer";
+"Mute" = "Mute";
+"Next track" = "Next track";
+"Play / Pause" = "Play / Pause";
+"Previous track" = "Previous track";
+"Replace the %@ layer on the keyboard?" = "Replace the %@ layer on the keyboard?";
+"Restore Factory Action" = "Restore Factory Action";
+"Sending %@ keymap…" = "Sending %@ keymap…";
+"The editor shows your local profile. Applying writes the entire selected layer to the keyboard." = "The editor shows your local profile. Applying writes the entire selected layer to the keyboard.";
+"The keyboard did not acknowledge keymap command 0x%02X." = "The keyboard did not acknowledge keymap command 0x%02X.";
+"Volume down" = "Volume down";
+"Volume up" = "Volume up";
+
 /* Generated keyboard guide; edit docs/keyboard-guide/catalog.json. */
 "guide.title" = "Keyboard guide";
 "guide.intro" = "Hold Fn and press the indicated key.";
