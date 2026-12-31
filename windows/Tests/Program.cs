@@ -77,4 +77,24 @@ Match("macro", Pad(lib, 64));
 Match("radioMacro", Reports(9, lib).SelectMany(chunk => chunk));
 Match("game", p);
 Match("rgb", Radio(5, 16, 0, light.AsSpan(0, 16)));
+var preview = new Light(Level: 5, Rainbow: true);
+int Sample(byte mode, double x, double y, double time = 0) =>
+    LightingPreview.Sample(preview with { Mode = mode }, x, y, time);
+Expect(Sample(0, .5, .5) == 0, "lights off");
+Expect(Sample(6, 0, .5) == 0xff0000 && Sample(6, .5, .5) == 0x00ffff, "rainbow across board");
+Expect(Sample(7, .5, .5) == 0 && Sample(7, .5, .5, 1 / .6) == 0xff0000, "breath cycle");
+Expect(Sample(9, .25, .5, .2) == Sample(9, .75, .5, .2), "symmetric rings");
+Expect(Sample(19, 0, 0) == 0xff0000 && Sample(19, 1, 0) == 0, "shuttle origin");
+Expect(LightingPreview.Sample(preview with { Mode = 11, Direction = 2 }, .2, .3, 2) ==
+    Sample(11, .8, .3, 2), "reverse wave");
+Expect(Enumerable.Range(0, 20).Select(mode => string.Join(",", Enumerable.Range(0, 120)
+    .Select(i => Sample((byte)mode, i % 10 / 10d, i % 6 / 6d, i * .07)))).Distinct().Count() == 20,
+    "distinct rainbow effects");
+Expect(new Crop(.5, .5, 1).Bounds(800, 600) == (100, 0, 600), "centred crop");
+Expect(new Crop(1, 0, 2).Bounds(600, 800) == (300, 0, 300), "zoom at upper right");
+Expect(new Crop(-2, 2, 3).Bounds(800, 600) == (0, 400, 200), "crop constrained to image");
+Expect(MacroInput.Usage(30, false) == 4 && MacroInput.Usage(29, true) == 0xe4, "physical A and right control");
+Expect(MacroInput.Usage(72, true) == 0x52 && MacroInput.Usage(255, false) == 0, "arrows and unsupported scans");
+var chord = Library([[new(224, true, 10), new(4, true, 22), new(4, false, 67), new(224, false, 33)]]);
+Expect(chord.Contains((byte)67) && chord.Count(v => v == 0xb0) == 2 && chord.Count(v => v == 0x30) == 2, "recorded chord timing");
 Console.WriteLine($"{count} checks passed");

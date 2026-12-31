@@ -64,7 +64,7 @@ internal sealed class Keyboard : IDisposable
         io.GetFeature(response);
         return response[1..];
     }
-    void Confirm(byte op, int count = 0, byte slot = 0)
+    byte[] Confirm(byte op, int count = 0, byte slot = 0)
     {
         Feature(Command(op, count, slot));
         for (int i = 0; i < 6; i++)
@@ -72,10 +72,27 @@ internal sealed class Keyboard : IDisposable
             Thread.Sleep(50);
             var r = Read();
             if (r[0] == 4 && r[1] == op && r[3] == 1)
-                return;
+                return r;
         }
         throw new IOException(Strings.T("Нет подтверждения USB: ") + op.ToString("X2"));
     }
+    public string InspectKeymap()
+    {
+        Confirm(0x18);
+        try
+        {
+            var pages = new List<byte[]> { Confirm(0x11, 9) };
+            for (int i = 0; i < 8; i++)
+            {
+                Thread.Sleep(40);
+                pages.Add(Read());
+            }
+            return string.Join(Environment.NewLine, pages.Select((page, i) =>
+                $"{i:D2}  {BitConverter.ToString(page).Replace('-', ' ')}"));
+        }
+        finally { Confirm(2); }
+    }
+
     void Table(byte op, byte[] data, byte slot = 0)
     {
         Confirm(op == 0x15 ? (byte)0x19 : (byte)0x18);
@@ -211,7 +228,10 @@ internal sealed class Keyboard : IDisposable
         Feature(Command(0x20, 8), 0);
         Thread.Sleep(7);
         Read();
-        foreach (var p in Pixels(l, true).Chunk(64))
+        var live = Pixels(l, true);
+        for (int i = 0; i < live.Length; i++)
+            if (i % 4 != 0) live[i] = (byte)(live[i] * level / 5);
+        foreach (var p in live.Chunk(64))
             Feature(p, 3);
         Feature(Command(2), 6);
         Thread.Sleep(7);

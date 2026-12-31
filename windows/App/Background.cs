@@ -48,7 +48,7 @@ sealed partial class Shell
             {
                 if (!busy && reactive == null)
                 {
-                    SelectProfile(name);
+                    if (!await SwitchProfile(name)) return;
                     await ApplyDraft();
                 }
             }));
@@ -92,12 +92,15 @@ sealed partial class Shell
             warned = false;
     }
     int musicEffect;
+    volatile byte reactiveLevel = 4;
     readonly Music demo = new();
     Dictionary<int, int>? demoColors;
     void ReactivePage()
     {
         int mode = 0;
-        Add(Board(), Label(Strings.T("Демонстрация музыки без звука")), Choices(["Hybrid Beat Wave", "Spectrum Analyzer", "Bass Ripple", "Frequency Zones", "Spectral Waterfall", "Reactive Plasma"], musicEffect, i => musicEffect = i));
+        Add(Flow(Label(Strings.T("Яркость")), Choices(["1", "2", "3", "4", "5"], reactiveLevel - 1,
+            i => reactiveLevel = (byte)(i + 1))));
+        Add(Label(Strings.T("Демонстрация музыки без звука")), Choices(["Hybrid Beat Wave", "Spectrum Analyzer", "Bass Ripple", "Frequency Zones", "Spectral Waterfall", "Reactive Plasma"], musicEffect, i => musicEffect = i));
         Add(Card(Col(Label(Strings.T("Реактивная подсветка"), 21), Label(Strings.T("Музыка использует системный звук через USB-C. После остановки возвращается предыдущий эффект.")),
             Choices([Strings.T("Процессор"), Strings.T("Видеокарта"), Strings.T("Оперативная память"), Strings.T("Музыка")], 0, i => mode = i),
             Row(Btn(Strings.T("Запустить"), () => StartReactive(mode), true), Btn(Strings.T("Остановить"), () => reactive?.Cancel())))));
@@ -123,6 +126,7 @@ sealed partial class Shell
                 using var meter = new Meter(mode);
                 using var k = new Keyboard(wired);
                 int last = -1;
+                byte lastLevel = 0;
                 try
                 {
                     if (wired)
@@ -131,16 +135,18 @@ sealed partial class Shell
                     {
                         if (mode == 3)
                         {
-                            k.Live(0, restore.Level, meter.Music.Frame(musicEffect));
+                            k.Live(0, reactiveLevel, meter.Music.Frame(musicEffect));
                             last = 0;
                             continue;
                         }
                         double value = Math.Clamp((meter.Read() - .2) / .7, 0, 1);
                         int c = ((int)(255 * Math.Min(1, value * 2)) << 16) | ((int)(255 * Math.Min(1, (1 - value) * 2)) << 8);
-                        if (last != c)
+                        byte level = reactiveLevel;
+                        if (last != c || lastLevel != level)
                         {
-                            k.Live(c, restore.Level);
+                            k.Live(c, level);
                             last = c;
+                            lastLevel = level;
                         }
                     }
                 }
@@ -169,7 +175,7 @@ sealed partial class Shell
                 }
                 catch (Exception e) { Tell(e.Message); }
             }), Label(Strings.T("Тема и акцентный цвет следуют настройкам Windows.")))),
-            Card(Col(Label(Strings.T("Обновления · ") + Updates.Current, 19),
+            Card(Col(Label(Strings.T("Обновления · ") + Updates.Current.Split('+')[0], 19),
             Check(Strings.T("Автоматически проверять обновления"), prefs.Auto, v => { prefs.Auto = v; prefs.Save(); }),
             Check(Strings.T("Получать предварительные версии Alpha, Beta и RC"), prefs.Alpha, v => { prefs.Alpha = v; prefs.Save(); available = null; Render(); }),
             Btn(Strings.T("Проверить обновления"), () => CheckUpdates(true)))),
@@ -196,10 +202,22 @@ sealed partial class Shell
     {
         Guide();
         Add(Card(Col(Label(Strings.T("Подключение"), 20), Label(Strings.T("USB-C · экран, часы, сброс и музыка. Для 2,4 ГГц подключите приёмник и переключите клавиатуру в беспроводной режим. Bluetooth показывает заряд, если он доступен.")),
-            Label(Strings.T("Подсветка · выберите эффект и нажмите «Применить». Для сохранения профиля введите имя и нажмите «Сохранить».")),
-            Label(Strings.T("Клавиши · выберите слой, затем клавишу. Для макроса запустите запись и нажимайте клавиши на схеме. Запись заменяет весь выбранный слой.")))),
+            Label(Strings.T("Подсветка · выберите эффект и нажмите «Применить». Для сохранения профиля введите новое имя и нажмите «Сохранить как».")),
+            Label(Strings.T("Клавиши · выберите слой, затем клавишу. Для макроса запустите запись и используйте поле записи или схему. Применение заменяет весь выбранный слой.")))),
             Card(Col(Label(Strings.T("Диагностика"), 20), Label($"USB-C: {usb}   ·   2,4 ГГц: {radio}   ·   {charge.Text}"),
-            Btn(Strings.T("Обновить"), () => Refresh()), Label(Strings.T("Журнал действий"), 18), Label(string.Join(Environment.NewLine, log.Reverse())))));
+            Btn(Strings.T("Обновить"), () => Refresh()), Btn(Strings.T("Прочитать раскладку по USB"), async () =>
+            {
+                string dump = "";
+                if (!await Work(async () => dump = await Task.Run(() =>
+                {
+                    using var keyboard = new Keyboard(true);
+                    return keyboard.InspectKeymap();
+                }))) return;
+                var text = new TextBox { Text = dump, IsReadOnly = true, AcceptsReturn = true,
+                    TextWrapping = TextWrapping.Wrap, MaxHeight = 360, FontFamily = new FontFamily("Consolas") };
+                await new ContentDialog { XamlRoot = nav.XamlRoot, Title = Strings.T("Страницы раскладки"),
+                    Content = text, CloseButtonText = Strings.T("Закрыть") }.ShowAsync();
+            }), Label(Strings.T("Журнал действий"), 18), Label(string.Join(Environment.NewLine, log.Reverse())))));
     }
 }
 

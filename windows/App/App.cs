@@ -10,12 +10,13 @@ using Windows.Devices.Enumeration;
 
 namespace Aula;
 
-sealed class App : Application
+sealed partial class App : Application
 {
     [STAThread]
     static void Main()
     {
-        using var mutex = new Mutex(true, @"Local\VitalyArt.AulaF75Max", out bool first);
+        bool smoke = Environment.GetCommandLineArgs().Contains("--smoke-test");
+        using var mutex = new Mutex(true, @"Local\VitalyArt.AulaF75Max" + (smoke ? ".Smoke" : ""), out bool first);
         if (!first)
             return;
         Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AulaF75MaxData", "WebView2"));
@@ -24,13 +25,19 @@ sealed class App : Application
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
             _app = new App();
+#if DEBUG
+            if (smoke && Environment.GetCommandLineArgs().Contains("--dark")) _app.RequestedTheme = ApplicationTheme.Dark;
+            if (smoke && Environment.GetCommandLineArgs().Contains("--light")) _app.RequestedTheme = ApplicationTheme.Light;
+#endif
         });
     }
     static App? _app;
     Shell? window;
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Resources.MergedDictionaries.Add(new XamlControlsResources());
+        if (Environment.GetCommandLineArgs().Contains("--smoke-test"))
+            UnhandledException += (_, e) => File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "smoke-error.txt"), e.Exception.ToString());
+        InitializeComponent();
         window = new Shell();
         window.Activate();
     }
@@ -84,7 +91,7 @@ sealed class Preferences
 sealed partial class Shell : Window
 {
     readonly Preferences prefs = Preferences.Load();
-    readonly StackPanel body = Col();
+
     readonly TextBlock status = Label(Strings.T("Поиск устройства…")), message = Label(""), charge = Label("");
     readonly NavigationView nav = new()
     {
@@ -97,7 +104,7 @@ sealed partial class Shell : Window
     readonly string[] pages = [Strings.T("Обзор"), Strings.T("Подсветка"), Strings.T("Клавиши"), Strings.T("Экран"), Strings.T("Отклик и сон"), Strings.T("Настройки"), Strings.T("Помощь")];
     readonly Queue<string> log = new();
     readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(45) };
-    readonly DispatcherTimer animation = new() { Interval = TimeSpan.FromMilliseconds(120) };
+    readonly DispatcherTimer animation = new() { Interval = TimeSpan.FromMilliseconds(50) };
     int page;
     bool busy, usb, radio, leaving;
     int? battery;
@@ -147,6 +154,17 @@ sealed partial class Shell : Window
         foreach (var e in elements)
             body.Children.Add(e);
     }
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
+
+    void UpdateTitleBar()
+    {
+        // Windows 10 before 20H1 uses the earlier immersive dark mode attribute.
+        int attribute = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? 20 : 19;
+        int dark = nav.ActualTheme == ElementTheme.Dark ? 1 : 0;
+        DwmSetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(this), attribute, ref dark, sizeof(int));
+    }
+
     public Shell()
     {
         Title = "Aula F75 Max Driver";
@@ -158,7 +176,9 @@ sealed partial class Shell : Window
             SystemBackdrop = new MicaBackdrop();
         var image = new Image { Source = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "icon.png"))), Width = 42, Height = 42 };
         nav.PaneHeader = Row(image, Col(Label("Aula F75 Max", 17), Label(Strings.T("Управление"), 12)));
-        nav.PaneFooter = Col(status, Btn(Strings.T("Обновить"), () => Refresh()));
+        var footer = Col(status, Btn(Strings.T("Обновить"), () => Refresh()));
+        footer.Margin = new Thickness(16, 8, 12, 12);
+        nav.PaneFooter = footer;
         string[] glyphs = ["\uE80F", "\uE706", "\uE765", "\uE7F4", "\uEC4A", "\uE713", "\uE897"];
         for (int i = 0; i < pages.Length; i++)
         {
@@ -186,20 +206,22 @@ sealed partial class Shell : Window
         foreach (var height in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             layout.RowDefinitions.Add(new RowDefinition { Height = height });
         layout.Children.Add(header);
-        var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Grid.SetRow(scroll, 1);
-        layout.Children.Add(scroll);
+        InitializeScene();
+        InitializeViewport(layout);
         Grid.SetRow(message, 2);
         layout.Children.Add(message);
         nav.Content = layout;
         Content = nav;
+        nav.ActualThemeChanged += (_, _) => UpdateTitleBar();
+        UpdateTitleBar();
         nav.SelectedItem = nav.MenuItems[0];
         if (body.Children.Count == 0)
         {
             title.Text = pages[0];
             Render();
         }
-        InitTray();
+        if (!Environment.GetCommandLineArgs().Contains("--smoke-test"))
+            InitTray();
         Closed += (_, e) =>
         {
             if (!leaving && (prefs.Tray || busy || reactive != null))
@@ -210,10 +232,12 @@ sealed partial class Shell : Window
             }
             poll.Stop();
             animation.Stop();
+            sceneClosed = true;
+            web.Close();
             tray.Dispose();
             trayIcon?.Dispose();
         };
-        animation.Tick += (_, _) => paint?.Invoke();
+        animation.Tick += (_, _) => { paint?.Invoke(); PaintTiles(); };
         poll.Tick += (_, _) => { Refresh(); CheckUpdates(false); };
         poll.Start();
         nav.KeyDown += (_, e) =>
@@ -229,6 +253,14 @@ sealed partial class Shell : Window
         if (Environment.GetCommandLineArgs().Contains("--smoke-test"))
         {
             poll.Stop();
+#if DEBUG
+            if (Environment.GetCommandLineArgs().Contains("--visual"))
+            {
+                Title = "Aula · Visual QA";
+                leaving = true;
+                return;
+            }
+#endif
             nav.Loaded += async (_, _) =>
             {
                 // No HID writes, update checks or profile mutations in CI.
@@ -236,6 +268,20 @@ sealed partial class Shell : Window
                 {
                     nav.SelectedItem = i < 5 ? nav.MenuItems[i] : nav.FooterMenuItems[i - 5];
                     await Task.Delay(500);
+                    if (i == 1)
+                    {
+                        body.MinHeight = lightingScroll.ActualHeight + 240;
+                        await Task.Delay(200);
+                        lightingScroll.ChangeView(null, 220, null, true);
+                        await Task.Delay(350);
+                        if (stage.ActualHeight != Compact || tiles.Count != 20)
+                            throw new InvalidOperationException($"Lighting scroll failed {stage.ActualHeight} {lightingScroll.VerticalOffset} {lightingScroll.ScrollableHeight} {lightingScroll.ActualHeight}");
+                        lightingScroll.ChangeView(null, 0, null, true);
+                        await Task.Delay(350);
+                        body.MinHeight = 0;
+                        if (stage.ActualHeight != Expanded)
+                            throw new InvalidOperationException($"Lighting reset failed {stage.ActualHeight} {lightingScroll.VerticalOffset}");
+                    }
                     if (page != i || body.Children.Count == 0)
                         throw new InvalidOperationException("Empty page: " + pages[i]);
                 }
@@ -249,7 +295,12 @@ sealed partial class Shell : Window
     void Render()
     {
         animation.Stop();
-        paint = null;
+        ConfigureViewport();
+        tiles.Clear();
+        selectKey = null;
+        boardHeader.Children.Clear();
+        boardHeader.Visibility = page is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
+        stage.Visibility = page <= 2 ? Visibility.Visible : Visibility.Collapsed;
         body.Children.Clear();
         switch (page)
         {
@@ -275,6 +326,11 @@ sealed partial class Shell : Window
                 Help();
                 break;
         }
+        if (page <= 2)
+        {
+            paint?.Invoke();
+            animation.Start();
+        }
     }
     void Tell(string text)
     {
@@ -291,14 +347,14 @@ sealed partial class Shell : Window
             return false;
         }
         busy = true;
-        body.IsHitTestVisible = false;
+        boardHeader.IsHitTestVisible = stage.IsHitTestVisible = body.IsHitTestVisible = false;
         try
         {
             await task();
             return true;
         }
         catch (Exception ex) { Tell(ex.Message); return false; }
-        finally { busy = false; body.IsHitTestVisible = true; }
+        finally { busy = false; boardHeader.IsHitTestVisible = stage.IsHitTestVisible = body.IsHitTestVisible = true; }
     }
     async Task Send(Action<Keyboard> action, bool? wired = null)
     {

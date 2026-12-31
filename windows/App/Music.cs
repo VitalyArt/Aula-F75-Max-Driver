@@ -58,7 +58,7 @@ sealed class Music
                 4 => rows[Math.Min(rows.Length - 1, y)][x],
                 _ => power * (1 + .45 * Math.Sin(time * 5 + x) + .45 * Math.Cos(y + time * 2))
             };
-            int rgb = Shell.Hue(1 + time * .08 + x / 24d + y * .04);
+            int rgb = LightingPreview.Hue(1 + time * .08 + x / 24d + y * .04);
             double a = Math.Clamp(s, 0, 1);
             colors[id] = ((int)((rgb >> 16) * a) << 16) | ((int)(((rgb >> 8) & 255) * a) << 8) | (int)((rgb & 255) * a);
         }
