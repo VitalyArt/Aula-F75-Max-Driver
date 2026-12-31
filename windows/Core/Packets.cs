@@ -145,6 +145,37 @@ public static class Packets
         // Byte 8 (fnSwitch) stays 0 so settings packets never latch Fn.
         return Radio(7, 16, 0, [0, g, g, g, g, 0, sleep, 0, response, g, g, g, g, 0, 0xaa, 0x55]);
     }
+
+    // Effective fields of the shared op-7 settings report: response, sleep,
+    // Fn and Game Mode travel in one packet, so every write must replay the
+    // fields it does not change. Callers keep the last successfully applied
+    // settings here (defaults match packets sent before any settings were
+    // applied) and only replace them after a report was sent without error.
+    public sealed class SharedSettings
+    {
+        public byte Response = 1;
+        public byte Sleep = 1;
+        public byte Fn;
+        public bool Game;
+
+        public SharedSettings Clone() => (SharedSettings)MemberwiseClone();
+
+        public void ApplyPerformance(byte response, byte sleep)
+        {
+            if (response is < 1 or > 5 || sleep > 3)
+                throw new ArgumentOutOfRangeException();
+            Response = response;
+            Sleep = sleep;
+        }
+
+        public void ApplyGameMode(bool game) => Game = game;
+
+        public byte[] Report()
+        {
+            byte g = (byte)(Game ? 1 : 0);
+            return Radio(7, 16, 0, [0, g, g, g, g, Fn, Sleep, 0, Response, g, g, g, g, 0, 0xaa, 0x55]);
+        }
+    }
     static void Rgb(byte[] b, int i, int color)
     {
         b[i] = (byte)(color >> 16);

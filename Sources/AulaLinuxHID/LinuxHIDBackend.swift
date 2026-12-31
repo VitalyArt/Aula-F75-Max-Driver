@@ -6,6 +6,24 @@ import Foundation
 public final class LinuxHIDBackend {
     private static let hidInitialized: Int32 = hid_init()
 
+    // Response/sleep and Game Mode share one settings report, and backends
+    // are created per operation, so the last successfully applied settings
+    // live here process-wide. They change only after a report was sent.
+    private nonisolated(unsafe) static var sharedSettings = AulaSharedSettings()
+    private static let sharedSettingsLock = NSLock()
+
+    private static func sharedSettingsSnapshot() -> AulaSharedSettings {
+        sharedSettingsLock.lock()
+        defer { sharedSettingsLock.unlock() }
+        return sharedSettings
+    }
+
+    private static func commitSharedSettings(_ settings: AulaSharedSettings) {
+        sharedSettingsLock.lock()
+        defer { sharedSettingsLock.unlock() }
+        sharedSettings = settings
+    }
+
     public init() {
         _ = Self.hidInitialized
     }
@@ -430,35 +448,33 @@ public final class LinuxHIDBackend {
         let device = try openDongleRaw()
         defer { hid_close(device) }
 
-        try sendOutputReport(
-            device,
-            AulaWirelessReports.keyResponseReport(
-                responseLevel: min(max(level, 1), 5),
-                fnSwitch: 0,
-                sleepTime: min(max(sleepTime, 0), 3)
-            ),
-            operation: "performance"
-        )
+        var next = Self.sharedSettingsSnapshot()
+        next.applyPerformance(responseLevel: level, sleepTime: sleepTime)
+        try sendOutputReport(device, next.report(), operation: "performance")
+        Self.commitSharedSettings(next)
     }
 
     public func setGameMode(enabled: Bool, level: Int, sleepTime: Int) throws {
         let device = try openDongleRaw()
         defer { hid_close(device) }
 
-        let value = enabled ? 1 : 0
-        try sendOutputReport(
-            device,
-            AulaWirelessReports.gameModeReport(
-                responseLevel: min(max(level, 1), 5),
-                fnSwitch: 0,
-                sleepTime: min(max(sleepTime, 0), 3),
-                gameMode: value,
-                disableAltTab: value,
-                disableAltF4: value,
-                disableWin: value
-            ),
-            operation: "game mode"
-        )
+        // level/sleepTime come from the not-yet-applied Typing widgets;
+        // applying Game Mode must not send them, so the last successfully
+        // applied performance settings are replayed instead.
+        var next = Self.sharedSettingsSnapshot()
+        next.applyGameMode(enabled: enabled)
+        try sendOutputReport(device, next.report(), operation: "game mode")
+        Self.commitSharedSettings(next)
+    }
+
+    public func restoreCommandKey() throws {
+        let device = try openDongleRaw()
+        defer { hid_close(device) }
+
+        var next = Self.sharedSettingsSnapshot()
+        next.applyGameMode(enabled: false)
+        try sendOutputReport(device, next.report(), operation: "restore command key")
+        Self.commitSharedSettings(next)
     }
 
     private func scan(vendorID: Int, productID: Int) -> [HIDEndpointInfo] {

@@ -12,6 +12,11 @@ import kotlin.math.min
 class AndroidAulaBackend(private val context: Context) {
     private val usbManager = context.getSystemService(UsbManager::class.java)
 
+    // Last successfully applied shared settings (see AulaSharedSettings);
+    // only replaced after a report was sent without error. Guarded by the
+    // @Synchronized entry points below.
+    private var sharedSettings = AulaSharedSettings()
+
     @Synchronized
     fun scanEndpoints(): List<HIDEndpointInfo> {
         return usbManager.deviceList.values
@@ -237,37 +242,25 @@ class AndroidAulaBackend(private val context: Context) {
 
     @Synchronized
     fun applyPerformance(level: Int, sleepTime: Int) {
+        val next = sharedSettings.copy()
+        next.applyPerformance(level, sleepTime)
         openDongleSession().use { session ->
-            sendOutputReport(
-                session,
-                AulaWirelessReports.keyResponseReport(
-                    responseLevel = level.coerceIn(1, 5),
-                    fnSwitch = 0,
-                    sleepTime = sleepTime.coerceIn(0, 3)
-                ),
-                "performance"
-            )
+            sendOutputReport(session, next.report(), "performance")
         }
+        sharedSettings = next
     }
 
     @Synchronized
     fun setGameMode(enabled: Boolean, level: Int, sleepTime: Int) {
+        // level/sleepTime are the not-yet-applied performance values;
+        // applying Game Mode must not send them, so the last successfully
+        // applied performance settings are replayed instead.
+        val next = sharedSettings.copy()
+        next.applyGameMode(enabled)
         openDongleSession().use { session ->
-            val value = if (enabled) 1 else 0
-            sendOutputReport(
-                session,
-                AulaWirelessReports.gameModeReport(
-                    responseLevel = level.coerceIn(1, 5),
-                    fnSwitch = 0,
-                    sleepTime = sleepTime.coerceIn(0, 3),
-                    gameMode = value,
-                    disableAltTab = value,
-                    disableAltF4 = value,
-                    disableWin = value
-                ),
-                "game mode"
-            )
+            sendOutputReport(session, next.report(), "game mode")
         }
+        sharedSettings = next
     }
 
     @Synchronized

@@ -358,3 +358,50 @@ public enum AulaWirelessReports {
         return payload
     }
 }
+
+/// Effective fields of the shared op-7 settings report: response, sleep, Fn,
+/// Game Mode and its individual locks travel in one packet, so every write
+/// must replay the fields it does not change. Backends keep the last
+/// successfully applied settings here (starting from the defaults below,
+/// which match the packets sent before any settings were applied) and only
+/// replace them after a report was sent without error.
+public struct AulaSharedSettings: Equatable {
+    public var responseLevel = 1
+    public var sleepTime = 1
+    public var fnSwitch = 0
+    public var gameMode = 0
+    public var disableAltTab = 0
+    public var disableAltF4 = 0
+    public var disableWin = 0
+
+    public init() {}
+
+    public func report() -> [UInt8] {
+        AulaWirelessReports.gameModeReport(
+            responseLevel: responseLevel,
+            fnSwitch: fnSwitch,
+            sleepTime: sleepTime,
+            gameMode: gameMode,
+            disableAltTab: disableAltTab,
+            disableAltF4: disableAltF4,
+            disableWin: disableWin
+        )
+    }
+
+    /// Latency update: touches only response and sleep, preserving Fn,
+    /// Game Mode and the individual locks.
+    public mutating func applyPerformance(responseLevel: Int, sleepTime: Int) {
+        self.responseLevel = min(max(responseLevel, 1), 5)
+        self.sleepTime = min(max(sleepTime, 0), 3)
+    }
+
+    /// Game Mode update: touches only Game Mode and its locks, preserving
+    /// response, sleep and Fn.
+    public mutating func applyGameMode(enabled: Bool) {
+        let value = enabled ? 1 : 0
+        gameMode = value
+        disableAltTab = value
+        disableAltF4 = value
+        disableWin = value
+    }
+}

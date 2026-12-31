@@ -269,6 +269,49 @@ object AulaWirelessReports {
     }
 }
 
+/**
+ * Effective fields of the shared op-7 settings report: response, sleep, Fn,
+ * Game Mode and its individual locks travel in one packet, so every write
+ * must replay the fields it does not change. The backend keeps the last
+ * successfully applied settings here (starting from the defaults below,
+ * which match the packets sent before any settings were applied) and only
+ * replaces them after a report was sent without error.
+ */
+data class AulaSharedSettings(
+    var responseLevel: Int = 1,
+    var sleepTime: Int = 1,
+    var fnSwitch: Int = 0,
+    var gameMode: Int = 0,
+    var disableAltTab: Int = 0,
+    var disableAltF4: Int = 0,
+    var disableWin: Int = 0
+) {
+    fun report(): ByteArray = AulaWirelessReports.gameModeReport(
+        responseLevel = responseLevel,
+        fnSwitch = fnSwitch,
+        sleepTime = sleepTime,
+        gameMode = gameMode,
+        disableAltTab = disableAltTab,
+        disableAltF4 = disableAltF4,
+        disableWin = disableWin
+    )
+
+    /** Latency update: touches only response and sleep. */
+    fun applyPerformance(responseLevel: Int, sleepTime: Int) {
+        this.responseLevel = responseLevel.coerceIn(1, 5)
+        this.sleepTime = sleepTime.coerceIn(0, 3)
+    }
+
+    /** Game Mode update: touches only Game Mode and its locks. */
+    fun applyGameMode(enabled: Boolean) {
+        val value = if (enabled) 1 else 0
+        gameMode = value
+        disableAltTab = value
+        disableAltF4 = value
+        disableWin = value
+    }
+}
+
 fun screenFitModeTitle(mode: ScreenFitMode): String = mode.title
 
 fun rgbColorToInt(color: Color): Int {
