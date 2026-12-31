@@ -4,7 +4,7 @@
   <img src="assets/app-icon.png" width="128" alt="Aula F75 Max Driver app icon">
 </p>
 
-Configure your Epomaker x Aula F75 Max keyboard on macOS, Linux, and Android.
+Configure your Epomaker x Aula F75 Max keyboard on macOS, Windows (preview), Linux, and Android.
 
 **[Download the latest version](https://github.com/VitalyArt/Aula-F75-Max-Driver/releases/latest)**
 
@@ -15,6 +15,7 @@ Configure your Epomaker x Aula F75 Max keyboard on macOS, Linux, and Android.
 - Crop a photo, upload an animated GIF, or sync the keyboard clock.
 - Check the battery and adjust performance, sleep, and Game Mode settings.
 - On macOS and Linux, sync lighting with music or CPU load, switch profiles from the menu bar or tray, and get low-battery alerts.
+- On Windows, sync lighting with system audio, CPU or GPU load, or memory usage.
 - Open **Keyboard guide** for offline Fn shortcuts, pairing, and Windows/Mac function-key reference.
 
 ## Download and install
@@ -60,6 +61,14 @@ The DEB also fixes F1–F12 being treated as media keys by setting `hid_apple fn
 
 To disable the persistent fix, comment out `options hid_apple fnmode=2` in that file, run `sudo update-initramfs -u`, and reboot. DEB upgrades preserve your configuration edits, but apply `fnmode=2` to the current session again; reboot to restore your chosen boot setting. Purging the package removes its configuration and refreshes initramfs; it does not change the current session's `fnmode`.
 
+### Windows (preview)
+
+1. Choose `-Windows-x64.exe` for Intel or AMD, or `-Windows-arm64.exe` for Windows on Arm. If the release has no Windows installer, see the [build instructions](windows/README.md#build).
+2. Run the installer for your account or for all users. Only the latter requires administrator rights. The installer includes the required runtimes.
+3. Launch Aula as a regular user. Use USB-C or the 2.4 GHz receiver for configuration. Display uploads and clock sync require USB-C.
+
+**Hardware testing is ongoing.** Local profiles do not back up the keyboard. Applying a layer replaces all its assignments, and applying macros writes the entire local macro library.
+
 ### Android
 
 1. Open the downloaded APK. If prompted, allow your browser or file manager to install apps, then complete installation.
@@ -74,7 +83,7 @@ Choose the connection for the task you want to perform:
 | --- | --- | --- |
 | USB data cable | Wired / USB | Upload images and GIFs, sync the clock, remap keys, write macros, change RGB lighting, apply per-key RGB, run desktop reactive lighting, factory reset |
 | 2.4G USB receiver | 2.4G wireless | Read battery level, change RGB lighting, apply per-key RGB, run desktop CPU Load lighting, remap keys and write macros, and configure performance, sleep, and Game Mode |
-| Bluetooth | Bluetooth wireless | Battery level only, in Aula and the tray on macOS and Linux when the OS reports it |
+| Bluetooth | Bluetooth wireless | Battery level only, in Aula and the tray on macOS, Windows and Linux when the OS reports it |
 
 On Android, connect either accessory through OTG and grant USB access. Open **Home** to check the connection status.
 
@@ -94,6 +103,10 @@ On Android, connect either accessory through OTG and grant USB access. Open **Ho
 ### Linux
 
 ![Linux screen image and GIF preview](site/screenshots/linux-screen.png)
+
+### Windows (preview)
+
+![Windows lighting controls and keyboard preview](site/screenshots/windows-lighting.png)
 
 ### Android
 
